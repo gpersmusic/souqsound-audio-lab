@@ -28,7 +28,7 @@ export type Job = {
   error_code: string | null
   error_message: string | null
   report_id?: string | null
-  kind?: 'analysis' | 'preview' | 'render' | 'master' | 'export'
+  kind?: 'analysis' | 'preview' | 'render' | 'master' | 'export' | 'room_analysis'
   result?: Record<string, any> | null
 }
 

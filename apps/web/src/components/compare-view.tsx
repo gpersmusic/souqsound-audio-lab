@@ -80,8 +80,8 @@ export function CompareView({ originalId, processedId, originalLufs, processedLu
   if (!urls) return <p className="text-sm text-fg-muted">Loading audio…</p>
   return (
     <div className="flex flex-col gap-3">
-      <audio ref={a} data-audio-group={groupId} src={urls[0]} preload="auto" />
-      <audio ref={b} data-audio-group={groupId} src={urls[1]} preload="auto"
+      <audio ref={a} data-audio-group={groupId} src={urls[0]} preload="auto" crossOrigin="anonymous" />
+      <audio ref={b} data-audio-group={groupId} src={urls[1]} preload="auto" crossOrigin="anonymous"
         onLoadedMetadata={(e) => setDur(e.currentTarget.duration)}
         onTimeUpdate={(e) => {
           const ct = e.currentTarget.currentTime

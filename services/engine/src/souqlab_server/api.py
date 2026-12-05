@@ -7,19 +7,24 @@ reports their state. Analysis runs in the worker.
 
 from __future__ import annotations
 
+import functools
+import io
 import json
+import re
 import uuid
 from pathlib import PurePosixPath
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
+import soundfile as sf
 
 import souqlab_dsp
 from souqlab_dsp import DSP_VERSION, UnsupportedAudioError, correction_chain, masking, probe
 from souqlab_dsp.master import PROFILES, normalize_settings, profile_catalog, settings_hash
+from souqlab_dsp import room as room_dsp
 from souqlab_dsp.reference import compare as compare_reference
 from souqlab_dsp.process import ChainError, chain_hash, module_catalog, normalize_chain
 
@@ -38,9 +43,9 @@ app = FastAPI(title="Souqsound Audio Lab API", version="0.2.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
-    allow_methods=["GET", "POST", "PUT", "PATCH", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "Range"],
-    expose_headers=["Content-Range", "Accept-Ranges", "Content-Length"],
+    expose_headers=["Content-Range", "Accept-Ranges", "Content-Length", "Content-Disposition"],
 )
 
 
@@ -123,26 +128,34 @@ class UploadIn(BaseModel):
 def create_upload(project_id: uuid.UUID, body: UploadIn, user: User = Depends(current_user)):
     ensure_user(user)
     owned_project(user, project_id)
-    name = PurePosixPath(body.filename.replace("\\", "/")).name
-    ext = PurePosixPath(name).suffix.lower()
-    if ext not in ALLOWED_EXTENSIONS:
+    return _register_upload(user, project_id, body.role, _upload_name(body.filename, body.size_bytes), body.size_bytes)
+
+
+def _upload_name(filename: str, size_bytes: int) -> str:
+    name = PurePosixPath(filename.replace("\\", "/")).name
+    if PurePosixPath(name).suffix.lower() not in ALLOWED_EXTENSIONS:
         raise err(415, "unsupported_format", "Upload a WAV, AIFF, FLAC or MP3 file.")
-    if body.size_bytes > settings.max_upload_bytes:
+    if size_bytes > settings.max_upload_bytes:
         raise err(413, "too_large", f"Files up to {settings.max_upload_bytes // (1024 ** 2)} MB are supported.")
+    return name
+
+
+def _register_upload(user: User, project_id, role: str, name: str, size_bytes: int) -> dict:
+    ext = PurePosixPath(name).suffix.lower()
     file_id = uuid.uuid4()
-    folder = "references" if body.role == "reference" else "originals"
+    folder = {"reference": "references", "room_measurement": "room"}.get(role, "originals")
     key = f"u/{user.id}/p/{project_id}/{folder}/{file_id}{ext}"
     db.execute(
         """insert into audiolab.audio_files
            (id, owner_id, project_id, role, storage_key, original_filename, declared_size_bytes)
            values (%s, %s, %s, %s, %s, %s, %s)""",
-        (file_id, user.id, project_id, body.role, key, name, body.size_bytes),
+        (file_id, user.id, project_id, role, key, name, size_bytes),
     )
-    if body.role == "reference":
+    if role == "reference":
         db.execute(
             "insert into audiolab.reference_tracks (owner_id, project_id, audio_file_id, title) values (%s, %s, %s, %s)",
             (user.id, project_id, file_id, PurePosixPath(name).stem[:200]))
-    return {"audio_file_id": str(file_id), "upload": storage.presign_put(key, body.size_bytes)}
+    return {"audio_file_id": str(file_id), "upload": storage.presign_put(key, size_bytes)}
 
 
 @app.post("/v1/audio-files/{file_id}/complete")
@@ -174,7 +187,8 @@ def complete_upload(file_id: uuid.UUID, user: User = Depends(current_user)):
         (size, digest, info.format, info.codec, info.sample_rate, info.channels, info.bit_depth,
          info.duration_seconds, file_id),
     )
-    job = _new_analysis_job(user, file_id)
+    job = (_new_job(user, file_id, "room_analysis", {"name": PurePosixPath(f["original_filename"]).stem[:200]})
+           if f["role"] == "room_measurement" else _new_analysis_job(user, file_id))
     return {"audio_file_id": str(file_id), "format": info.format, "sample_rate": info.sample_rate,
             "channels": info.channels, "bit_depth": info.bit_depth, "duration_seconds": info.duration_seconds,
             "job": job_out(job)}
@@ -513,6 +527,111 @@ def start_master(file_id: uuid.UUID, body: MasterIn, user: User = Depends(curren
               "target_lufs": s.target_lufs, "ceiling_dbtp": s.ceiling_dbtp,
               "limiter_release_ms": s.limiter_release_ms, "chain": s.chain}
     return job_out(_new_job(user, f["id"], "master", params))
+
+
+# --------------------------------------------------------- room calibration
+ROOM_PROJECT = "Room measurements"
+
+
+@functools.lru_cache(maxsize=1)
+def _sweep_wav() -> bytes:
+    out = io.BytesIO()
+    sf.write(out, room_dsp.sweep_signal(), room_dsp.FS, subtype="PCM_24", format="WAV")
+    return out.getvalue()
+
+
+@app.get("/v1/room/sweep.wav")
+def room_sweep():
+    """The measurement file: a 20 Hz-20 kHz sweep on the left speaker, then on the right. Public, always the same."""
+    return Response(_sweep_wav(), media_type="audio/wav", headers={
+        "Content-Disposition": 'attachment; filename="souqsoundlab - sweep de mesure 48k.wav"',
+        "Cache-Control": "public, max-age=86400"})
+
+
+def _room_project(user: User) -> uuid.UUID:
+    """Measurements live in a hidden (archived) project of their own, outside the user's song projects."""
+    row = db.one("select id from audiolab.projects where owner_id = %s and name = %s and status = 'archived' "
+                 "order by created_at limit 1", (user.id, ROOM_PROJECT))
+    if row:
+        return row["id"]
+    return db.one("insert into audiolab.projects (owner_id, name, status, notes) values (%s, %s, 'archived', %s) "
+                  "returning id", (user.id, ROOM_PROJECT, "Room calibration measurements"))["id"]
+
+
+class RoomUploadIn(BaseModel):
+    filename: str = Field(min_length=1, max_length=255)
+    size_bytes: int = Field(gt=0)
+
+
+@app.post("/v1/room/uploads", status_code=201)
+def room_upload(body: RoomUploadIn, user: User = Depends(current_user)):
+    ensure_user(user)
+    name = _upload_name(body.filename, body.size_bytes)
+    return _register_upload(user, _room_project(user), "room_measurement", name, body.size_bytes)
+
+
+def _room_summary(row: dict) -> dict:
+    resp = row["response"] or {}
+    chans = resp.get("channels", {})
+    return {"id": str(row["id"]), "name": row["name"], "created_at": row["created_at"].isoformat(),
+            "measurement_file_id": str(row["measurement_file_id"]) if row["measurement_file_id"] else None,
+            "mode": resp.get("mode"), "channels": list(chans),
+            "resonances": sum(len(c.get("resonances", [])) for c in chans.values()),
+            "filters": sum(len(c.get("filters", [])) for c in chans.values()),
+            "warnings": resp.get("warnings", [])}
+
+
+@app.get("/v1/room/profiles")
+def room_profiles(user: User = Depends(current_user)):
+    rows = db.all_rows("select * from audiolab.room_profiles where owner_id = %s order by created_at desc", (user.id,))
+    pending = db.all_rows(
+        """select j.* from audiolab.processing_jobs j where j.owner_id = %s and j.kind = 'room_analysis'
+           and (j.status in ('queued', 'running') or (j.status = 'failed' and j.created_at > now() - interval '1 day'))
+           order by j.created_at desc limit 10""", (user.id,))
+    return {"profiles": [_room_summary(r) for r in rows],
+            "jobs": [{**job_out(j), "name": (j["params"] or {}).get("name")} for j in pending]}
+
+
+def _owned_room(user: User, profile_id) -> dict:
+    row = db.one("select * from audiolab.room_profiles where id = %s and owner_id = %s", (profile_id, user.id))
+    if not row:
+        raise err(404, "not_found", "Room profile not found")
+    return row
+
+
+@app.get("/v1/room/profiles/{profile_id}")
+def room_profile(profile_id: uuid.UUID, user: User = Depends(current_user)):
+    row = _owned_room(user, profile_id)
+    return {**_room_summary(row), "response": row["response"], "correction": row["correction"]}
+
+
+@app.get("/v1/room/profiles/{profile_id}/equalizer-apo.txt")
+def room_profile_apo(profile_id: uuid.UUID, user: User = Depends(current_user)):
+    row = _owned_room(user, profile_id)
+    text = room_dsp.equalizer_apo((row["correction"] or {}).get("channels", {}))
+    safe = re.sub(r"[^\w\- ]+", "", row["name"])[:80] or "room"
+    return Response(text, media_type="text/plain; charset=utf-8", headers={
+        "Content-Disposition": f'attachment; filename="souqsoundlab - {safe} - Equalizer APO.txt"'})
+
+
+class RoomNameIn(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+
+
+@app.patch("/v1/room/profiles/{profile_id}")
+def rename_room_profile(profile_id: uuid.UUID, body: RoomNameIn, user: User = Depends(current_user)):
+    _owned_room(user, profile_id)
+    db.execute("update audiolab.room_profiles set name = %s, updated_at = now() where id = %s",
+               (body.name.strip(), profile_id))
+    return room_profile(profile_id, user)
+
+
+@app.delete("/v1/room/profiles/{profile_id}", status_code=204)
+def delete_room_profile(profile_id: uuid.UUID, user: User = Depends(current_user)):
+    row = db.one("delete from audiolab.room_profiles where id = %s and owner_id = %s returning id",
+                 (profile_id, user.id))
+    if not row:
+        raise err(404, "not_found", "Room profile not found")
 
 
 # ------------------------------------------- local storage (dev / self-host)

@@ -1,6 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
+import { MonitoringToggle } from '@/components/room/monitoring-toggle'
 import { createClient } from '@/lib/supabase/client'
 import { cn } from '@/lib/utils'
 
@@ -11,7 +12,7 @@ export const NAV = [
   { href: '/ai-correction', label: 'AI Correction' },
   { href: '/mastering', label: 'Mastering Studio' },
   { href: '/reference', label: 'Reference Studio' },
-  { href: '/room', label: 'Room Calibration', phase: 5 },
+  { href: '/room', label: 'Room Calibration' },
   { href: '/export', label: 'Export Center' },
   { href: '/settings', label: 'Settings' },
 ]
@@ -36,11 +37,11 @@ export function Sidebar({ email }: { email: string | null }) {
                 active ? 'bg-amber-deep text-amber' : 'text-fg-muted hover:bg-ink-700 hover:text-fg')}>
               <span className={cn('h-1.5 w-1.5 rounded-full', active ? 'bg-amber' : 'bg-ink-500')} />
               {n.label}
-              {n.phase && <span className="ml-auto text-[10px] text-fg-faint">P{n.phase}</span>}
             </Link>
           )
         })}
       </div>
+      <MonitoringToggle className="mt-4 md:mx-1" />
       <div className="mt-auto hidden px-3 pt-6 text-xs text-fg-faint md:block">
         <div className="truncate">{email}</div>
         <button className="mt-2 text-fg-muted hover:text-amber"

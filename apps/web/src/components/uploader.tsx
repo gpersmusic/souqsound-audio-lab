@@ -9,9 +9,10 @@ const ACCEPT = '.wav,.wave,.aif,.aiff,.flac,.mp3'
 type Item = { name: string; phase: 'uploading' | 'validating' | 'queued' | 'error'; progress: number; error?: string }
 
 export function Uploader({ projectId, onUploaded, role = 'original' }: {
-  projectId: string
+  /** Room measurements have no project: they are sent to the Room Calibration endpoint. */
+  projectId: string | null
   onUploaded: () => void
-  role?: 'original' | 'reference'
+  role?: 'original' | 'reference' | 'room_measurement'
 }) {
   const input = useRef<HTMLInputElement>(null)
   const [items, setItems] = useState<Item[]>([])
@@ -23,8 +24,9 @@ export function Uploader({ projectId, onUploaded, role = 'original' }: {
   async function send(file: File, i: number) {
     try {
       const created = await api<{ audio_file_id: string; upload: { url: string; headers: Record<string, string> } }>(
-        `/v1/projects/${projectId}/uploads`,
-        { method: 'POST', body: JSON.stringify({ filename: file.name, size_bytes: file.size, role }) },
+        role === 'room_measurement' ? '/v1/room/uploads' : `/v1/projects/${projectId}/uploads`,
+        { method: 'POST', body: JSON.stringify(role === 'room_measurement'
+          ? { filename: file.name, size_bytes: file.size } : { filename: file.name, size_bytes: file.size, role }) },
       )
       await putWithProgress(created.upload.url, file, created.upload.headers, (p) => update(i, { progress: p }))
       update(i, { phase: 'validating', progress: 1 })
@@ -54,10 +56,12 @@ export function Uploader({ projectId, onUploaded, role = 'original' }: {
       onDrop={(e) => { e.preventDefault(); setDrag(false); start(e.dataTransfer.files) }}
       className={`card flex flex-col gap-3 border-dashed p-6 ${drag ? 'border-amber bg-amber-deep' : 'border-ink-500'}`}
     >
-      <div className="label">{role === 'reference' ? 'Upload a reference track' : 'Upload a mix'}</div>
+      <div className="label">{role === 'reference' ? 'Upload a reference track' : role === 'room_measurement' ? 'Upload a measurement' : 'Upload a mix'}</div>
       <div className="text-[15px]">Drop a WAV, AIFF, FLAC or MP3 here</div>
       <p className="text-sm text-fg-muted">
-        {role === 'reference'
+        {role === 'room_measurement'
+          ? 'Your microphone recording of the sweep file (WAV or FLAC, the whole file), or an impulse response exported from REW.'
+          : role === 'reference'
           ? 'A finished, commercially released song in the style you are aiming for. Use a WAV or FLAC when you can: MP3 and AAC cut the top octave.'
           : <>Mono or stereo, up to 30 minutes. The format is checked from the file&apos;s content. Your original is stored untouched;
         every correction will be a new file.</>}
@@ -76,7 +80,7 @@ export function Uploader({ projectId, onUploaded, role = 'original' }: {
             <span className={it.phase === 'error' ? 'text-red-300' : 'text-fg-muted'}>
               {it.phase === 'uploading' ? `${Math.round(it.progress * 100)}%`
                 : it.phase === 'validating' ? 'Checking format…'
-                : it.phase === 'queued' ? 'Uploaded, analysis queued' : 'Rejected'}
+                : it.phase === 'queued' ? (role === 'room_measurement' ? 'Uploaded, measuring the room' : 'Uploaded, analysis queued') : 'Rejected'}
             </span>
           </div>
           {it.phase === 'uploading' && <Progress value={it.progress} label={`Uploading ${it.name}`} />}

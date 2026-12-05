@@ -31,6 +31,7 @@ from souqlab_dsp import (
     diagnose,
 )
 from souqlab_dsp.master import MasterError, master, normalize_settings
+from souqlab_dsp.room import RoomError, analyse as analyse_room
 from souqlab_dsp.export import FORMATS, ExportError, verify_export, write_export
 from souqlab_dsp.loudness import measure_loudness, subblock_bounds
 from souqlab_dsp.process import ChainError, chain_hash, normalize_chain, render_chain
@@ -470,3 +471,36 @@ def run_export(job_id: str) -> str:
                 "validation": v}
 
     return _run(job_id, "export", body)
+
+
+# ------------------------------------------------------------------- room
+ROOM_MAX_SECONDS = 120.0
+
+
+def run_room_analysis(job_id: str) -> str:
+    """Measurement upload -> room profile (response, resonances, decay, monitoring correction)."""
+    settings = get_settings()
+    storage = make_storage(settings)
+
+    def body(job, f):
+        if f is None or f["role"] != "room_measurement":
+            raise JobError("not_a_measurement", "This file is not a room measurement.")
+        buf = _decode_checked(storage, settings, f)
+        if buf.duration_seconds > ROOM_MAX_SECONDS:
+            raise JobError("too_long", "A measurement lasts under two minutes: record only the sweep file.")
+        _update(job["id"], stage="measuring the room", progress=0.3)
+        try:
+            rep = analyse_room(buf.samples, buf.sample_rate)
+        except RoomError as e:
+            raise JobError(e.code, e.message) from e
+        correction = {"type": "peaking_cuts", "band_hz": rep["band_hz"], "monitoring_only": True,
+                      "channels": {k: c["filters"] for k, c in rep["channels"].items()}}
+        name = ((job["params"] or {}).get("name") or f["original_filename"])[:200]
+        row = db.one(
+            """insert into audiolab.room_profiles (owner_id, name, measurement_file_id, response, correction)
+               values (%s, %s, %s, %s, %s) returning id""",
+            (job["owner_id"], name, f["id"], db.Jsonb(rep), db.Jsonb(correction)))
+        return {"room_profile_id": str(row["id"]), "warnings": rep["warnings"],
+                "filters": sum(len(v) for v in correction["channels"].values())}
+
+    return _run(job_id, "room_analysis", body)

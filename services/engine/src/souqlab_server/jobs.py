@@ -25,6 +25,7 @@ TASKS = {
     "render": "souqlab_server.worker.run_render",
     "export": "souqlab_server.worker.run_export",
     "master": "souqlab_server.worker.run_master",
+    "room_analysis": "souqlab_server.worker.run_room_analysis",
 }
 
 
