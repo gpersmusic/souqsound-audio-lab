@@ -75,6 +75,12 @@ Stop: `docker compose down` then `npx supabase stop`.
    must use a different URL than the containers.
 4. `docker compose up --build -d`
 
+## Put it online (Hostinger VPS)
+
+One command on a fresh Ubuntu VPS sets up Docker, HTTPS (Caddy), the web app,
+the API, the worker and Redis: see [deploy/HOSTINGER.md](deploy/HOSTINGER.md)
+and `docker-compose.prod.yml`.
+
 ## Tests
 
 ```bash
