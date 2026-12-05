@@ -1,0 +1,65 @@
+# Production setup for one VPS (e.g. Hostinger KVM): Caddy (HTTPS) in front of
+# the web app and the API, plus the analysis worker and Redis.
+# Started by scripts/deploy-hostinger.sh, which writes the .env file.
+services:
+  caddy:
+    image: caddy:2-alpine
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [web, api]
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: ["redis_data:/data"]
+    restart: unless-stopped
+
+  api:
+    build: { context: ., dockerfile: services/engine/Dockerfile }
+    env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      STORAGE_BACKEND: local
+      LOCAL_STORAGE_DIR: /data/storage
+      PUBLIC_API_URL: https://${DOMAIN}
+      CORS_ORIGINS: https://${DOMAIN}
+    command: ["uvicorn", "souqlab_server.api:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
+    volumes: ["audio_storage:/data/storage"]
+    depends_on: [redis]
+    restart: unless-stopped
+
+  worker:
+    build: { context: ., dockerfile: services/engine/Dockerfile }
+    command: ["rq", "worker", "--url", "redis://redis:6379/0", "analysis"]
+    env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      STORAGE_BACKEND: local
+      LOCAL_STORAGE_DIR: /data/storage
+      PUBLIC_API_URL: https://${DOMAIN}
+    volumes: ["audio_storage:/data/storage"]
+    depends_on: [redis]
+    restart: unless-stopped
+
+  web:
+    build:
+      context: apps/web
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: ${SUPABASE_URL}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY}
+        NEXT_PUBLIC_API_URL: https://${DOMAIN}
+    env_file: .env
+    depends_on: [api]
+    restart: unless-stopped
+
+volumes:
+  audio_storage:
+  redis_data:
+  caddy_data:
+  caddy_config:

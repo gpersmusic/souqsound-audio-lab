@@ -1,0 +1,21 @@
+# One domain for everything. Caddy gets the HTTPS certificate by itself.
+# /v1/* goes to the analysis API, everything else to the web app.
+{$DOMAIN} {
+	encode zstd gzip
+
+	handle /v1/* {
+		request_body {
+			max_size 1100MB
+		}
+		reverse_proxy api:8000 {
+			transport http {
+				read_timeout 15m
+				write_timeout 15m
+			}
+		}
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}
