@@ -1,7 +1,7 @@
 'use client'
 import { createClient } from './supabase/client'
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
+export const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string) {
@@ -58,4 +58,22 @@ export function putWithProgress(
     xhr.onerror = () => reject(new ApiError(0, 'network', 'Upload failed: network error'))
     xhr.send(file)
   })
+}
+
+/** Downloads an authenticated API response as a file (a plain link cannot carry the token). */
+export async function downloadFromApi(path: string, fallbackName: string): Promise<void> {
+  const res = await fetch(`${API}${path}`, { headers: { Authorization: `Bearer ${await token()}` } })
+  if (!res.ok) {
+    const err = (await res.json().catch(() => null))?.error ?? {}
+    throw new ApiError(res.status, err.code ?? 'error', err.message ?? `Download failed (${res.status})`)
+  }
+  const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? fallbackName
+  const url = URL.createObjectURL(await res.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }

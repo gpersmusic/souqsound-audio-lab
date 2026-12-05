@@ -7,6 +7,8 @@
  * Players created with `new Audio()` are not in the page, so a DOM query would
  * miss them: the guard hooks HTMLMediaElement.play to see all of them.
  */
+import { resumeMonitoring, routeThroughMonitoring } from './monitoring'
+
 const playing = new Set<HTMLMediaElement>()
 let installed = false
 
@@ -22,6 +24,8 @@ export function installAudioGuard() {
       if (other !== this && (g === null || group(other) !== g)) other.pause()
     }
     playing.add(this)
+    // the room correction (if chosen on this computer) is applied to everything the Lab plays
+    try { routeThroughMonitoring(this); resumeMonitoring() } catch { /* never block playback */ }
     return play.call(this)
   }
   // drop elements that stopped, so the set does not keep them alive

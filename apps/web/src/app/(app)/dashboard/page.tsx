@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic'
 export default async function Dashboard() {
   const supabase = createClient()
   const [{ data: projects, error }, { data: reports }] = await Promise.all([
-    supabase.from('projects').select('id, name, genre, created_at, audio_files(count)').order('created_at', { ascending: false }).limit(50),
+    supabase.from('projects').select('id, name, genre, created_at, audio_files(count)').eq('status', 'active').order('created_at', { ascending: false }).limit(50),
     supabase.from('analysis_reports')
       .select('id, audio_file_id, integrated_lufs, true_peak_dbtp, loudness_range_lu, finding_count, created_at, audio_files(original_filename, duration_seconds)')
       .order('created_at', { ascending: false }).limit(8),
