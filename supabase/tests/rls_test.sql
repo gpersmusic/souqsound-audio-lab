@@ -28,7 +28,13 @@ do $$ begin
   assert (select count(*) from audiolab.audio_files) = 0, 'A sees B audio files';
   assert (select count(*) from audiolab.analysis_reports) = 0, 'A sees B reports';
   assert (select count(*) from audiolab.users) = 1, 'A sees other users';
-  assert (select count(*) from audiolab.mastering_profiles) = 7, 'built-in profiles not visible';
+  -- built-in profiles live in code since 0003; A sees only the profiles A saved
+  assert (select count(*) from audiolab.mastering_profiles) = 0, 'A sees profiles that are not hers';
+end $$;
+insert into audiolab.mastering_profiles (owner_id, name, target_lufs, ceiling_dbtp)
+  values ('00000000-0000-0000-0000-00000000000a', 'A profile', -12, -1);
+do $$ begin
+  assert (select count(*) from audiolab.mastering_profiles) = 1, 'A cannot see a profile A saved';
 end $$;
 
 -- A cannot create a project owned by B

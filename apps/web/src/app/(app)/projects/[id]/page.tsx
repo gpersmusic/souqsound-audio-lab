@@ -22,7 +22,7 @@ export default function ProjectPage({ params }: { params: { id: string } }) {
       supabase.from('projects').select('*').eq('id', params.id).maybeSingle(),
       supabase.from('audio_files')
         .select('*, processing_jobs(id, status, stage, progress, error_code, error_message, created_at)')
-        .eq('project_id', params.id).in('role', ['original', 'render']).neq('status', 'awaiting_upload')
+        .eq('project_id', params.id).in('role', ['original', 'render', 'master']).neq('status', 'awaiting_upload')
         .eq('processing_jobs.kind', 'analysis')
         .order('created_at', { ascending: false })
         .order('created_at', { referencedTable: 'processing_jobs', ascending: false }),
@@ -67,7 +67,7 @@ export default function ProjectPage({ params }: { params: { id: string } }) {
                       ? <Link href={`/files/${f.id}`} className="font-medium hover:text-amber">{f.original_filename}</Link>
                       : <span className="font-medium">{f.original_filename}</span>}
                     <div className="font-mono text-xs text-fg-faint">
-                      {f.role === 'render' && 'processed · '}{f.status === 'rejected' ? 'rejected'
+                      {f.role === 'render' && 'processed · '}{f.role === 'master' && 'master · '}{f.status === 'rejected' ? 'rejected'
                         : `${f.format?.toUpperCase()} · ${f.bit_depth ? `${f.bit_depth}-bit · ` : ''}${(f.sample_rate ?? 0) / 1000} kHz · ${f.channels === 1 ? 'mono' : 'stereo'} · ${fmtDuration(f.duration_seconds)} · ${fmtBytes(f.size_bytes)}`}
                     </div>
                   </div>

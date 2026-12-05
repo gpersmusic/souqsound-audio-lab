@@ -14,7 +14,7 @@ export type AudioFile = {
   size_bytes: number | null
   rejection_message: string | null
   created_at: string
-  role?: 'original' | 'reference' | 'room_measurement' | 'render' | 'stem' | 'export'
+  role?: 'original' | 'reference' | 'room_measurement' | 'render' | 'master' | 'stem' | 'export'
   parent_file_id?: string | null
   chain_id?: string | null
 }
@@ -28,7 +28,7 @@ export type Job = {
   error_code: string | null
   error_message: string | null
   report_id?: string | null
-  kind?: 'analysis' | 'preview' | 'render'
+  kind?: 'analysis' | 'preview' | 'render' | 'master' | 'export'
   result?: Record<string, any> | null
 }
 
@@ -168,4 +168,47 @@ export type RenderResult = {
     issues: { issue_type: string; title: string; unit: string | null; before: number | null; after: number | null; still_flagged: boolean }[]
     new_issues: { issue_type: string; title: string }[]
   }
+}
+
+/** A mastering profile: a built-in one (slug) or one the user saved (id). */
+export type MasterProfile = {
+  slug?: string
+  id?: string
+  name: string
+  genre?: string | null
+  based_on?: string | null
+  note?: string
+  target_lufs: number
+  ceiling_dbtp: number
+  limiter_release_ms: number
+  chain: ChainModule[]
+}
+
+export type MasterReport = {
+  input_lufs: number
+  target_lufs: number
+  achieved_lufs: number | null
+  ceiling_dbtp: number
+  true_peak_dbtp: number | null
+  loudness_range_lu: number | null
+  loudness_gain_db: number
+  iterations: { gain_db: number; lufs: number | null }[]
+  limiter: { max_gain_reduction_db: number; mean_gain_reduction_db: number; share_over_1db: number; passes: number }
+  modules: Record<string, any>[]
+  checks: Record<string, boolean>
+  passed: boolean
+  warnings: string[]
+  settings_hash: string
+  dsp_version: string
+}
+
+export type MasterResult = {
+  master_file_id: string
+  report_id: string
+  chain_id: string
+  profile: string | null
+  profile_name: string
+  master: MasterReport
+  validation: Record<string, boolean>
+  comparison: RenderResult['comparison']
 }

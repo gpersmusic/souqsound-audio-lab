@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 
 import souqlab_dsp
 from souqlab_dsp import DSP_VERSION, UnsupportedAudioError, correction_chain, masking, probe
+from souqlab_dsp.master import PROFILES, normalize_settings, profile_catalog, settings_hash
 from souqlab_dsp.process import ChainError, chain_hash, module_catalog, normalize_chain
 
 from . import db
@@ -403,6 +404,89 @@ def render(chain_id: uuid.UUID, user: User = Depends(current_user)):
     row = _owned_chain(user, chain_id)
     owned_file(user, row["source_file_id"])
     return job_out(_new_job(user, row["source_file_id"], "render", {"chain_id": str(row["id"])}))
+
+
+# ------------------------------------------------------------ mastering
+class MasterIn(BaseModel):
+    profile: str | None = Field(default=None, max_length=64)  # built-in slug or the id of a saved profile
+    profile_name: str | None = Field(default=None, max_length=120)
+    target_lufs: float
+    ceiling_dbtp: float
+    limiter_release_ms: float = 80.0
+    chain: list[dict] = Field(default_factory=list)
+
+
+class ProfileIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    based_on: str | None = Field(default=None, max_length=64)
+    target_lufs: float
+    ceiling_dbtp: float
+    limiter_release_ms: float = 80.0
+    chain: list[dict] = Field(default_factory=list)
+
+
+def _master_settings(body):
+    try:
+        return normalize_settings(body.target_lufs, body.ceiling_dbtp, body.chain, body.limiter_release_ms)
+    except ChainError as e:
+        raise err(422, "invalid_settings", str(e))
+
+
+def profile_out(row: dict) -> dict:
+    return {"id": str(row["id"]), "name": row["name"], "based_on": row["based_on"], "target_lufs": row["target_lufs"],
+            "ceiling_dbtp": row["ceiling_dbtp"], "limiter_release_ms": row["limiter_release_ms"],
+            "chain": row["chain"], "created_at": row["created_at"]}
+
+
+@app.get("/v1/mastering/profiles")
+def mastering_profiles(user: User = Depends(current_user)):
+    rows = db.all_rows("select * from audiolab.mastering_profiles where owner_id = %s order by created_at desc", (user.id,))
+    return {"builtin": profile_catalog(), "mine": [profile_out(r) for r in rows]}
+
+
+@app.post("/v1/mastering/profiles", status_code=201)
+def save_profile(body: ProfileIn, user: User = Depends(current_user)):
+    s = _master_settings(body)
+    if db.one("select count(*) as n from audiolab.mastering_profiles where owner_id = %s", (user.id,))["n"] >= 100:
+        raise err(409, "too_many", "You can keep at most 100 profiles.")
+    row = db.one(
+        """insert into audiolab.mastering_profiles (owner_id, name, genre, based_on, target_lufs, ceiling_dbtp,
+               limiter_release_ms, chain) values (%s, %s, %s, %s, %s, %s, %s, %s) returning *""",
+        (user.id, body.name.strip(), PROFILES.get(body.based_on or "", {}).get("genre"), body.based_on,
+         s.target_lufs, s.ceiling_dbtp, s.limiter_release_ms, db.Jsonb(s.chain)))
+    return profile_out(row)
+
+
+@app.delete("/v1/mastering/profiles/{profile_id}", status_code=204)
+def delete_profile(profile_id: uuid.UUID, user: User = Depends(current_user)):
+    row = db.one("delete from audiolab.mastering_profiles where id = %s and owner_id = %s returning id",
+                 (profile_id, user.id))
+    if not row:
+        raise err(404, "not_found", "Profile not found")
+
+
+@app.post("/v1/audio-files/{file_id}/master", status_code=202)
+def start_master(file_id: uuid.UUID, body: MasterIn, user: User = Depends(current_user)):
+    f = owned_file(user, file_id)
+    if f["status"] != "ready":
+        raise err(409, "not_ready", "The file is not ready.")
+    if f["role"] not in ("original", "render", "master"):
+        raise err(422, "not_masterable", "Exports cannot be mastered again; master the render or the original.")
+    s = _master_settings(body)
+    label = (body.profile_name or PROFILES.get(body.profile or "", {}).get("name") or "Custom").strip()[:120]
+    # the stored chain records the whole master, final limiter included
+    record = s.chain + [{"type": "limiter", "params": {"ceiling_dbtp": s.ceiling_dbtp,
+                                                      "release_ms": s.limiter_release_ms,
+                                                      "lookahead_ms": s.limiter_lookahead_ms}, "bypass": False}]
+    row = db.one(
+        """insert into audiolab.processing_chains (owner_id, project_id, source_file_id, name, chain, chain_hash)
+           values (%s, %s, %s, %s, %s, %s) returning *""",
+        (user.id, f["project_id"], f["id"], f"Master · {label} · {s.target_lufs:g} LUFS"[:200], db.Jsonb(record),
+         settings_hash(s)))
+    params = {"chain_id": str(row["id"]), "profile": body.profile, "profile_name": label,
+              "target_lufs": s.target_lufs, "ceiling_dbtp": s.ceiling_dbtp,
+              "limiter_release_ms": s.limiter_release_ms, "chain": s.chain}
+    return job_out(_new_job(user, f["id"], "master", params))
 
 
 # ------------------------------------------- local storage (dev / self-host)

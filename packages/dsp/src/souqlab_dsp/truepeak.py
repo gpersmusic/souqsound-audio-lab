@@ -98,3 +98,30 @@ def measure_true_peak(samples: np.ndarray, sample_rate: int, subblock_bounds: np
         true_peak_linear_per_channel=[float(v) for v in per_ch_max],
         block_true_peak_linear=block_max,
     )
+
+
+def strict_true_peak(samples: np.ndarray, sample_rate: int) -> float | None:
+    """A stricter inter-sample peak estimate than the BS.1770 meter, used as a
+    safety check by the limiter.
+
+    The BS.1770 meter's interpolation filter rolls off just below Nyquist, so
+    with dense high-frequency content (which limiting creates) it can read about
+    0.1 dB under the real reconstructed peak and under other meters. Here the
+    signal is oversampled to at least 352.8 kHz with scipy's default
+    resample_poly filter, which converges to the band-limited peak."""
+    x = np.asarray(samples, dtype=np.float64)
+    if x.ndim == 1:
+        x = x[:, None]
+    up = max(1, int(np.ceil(352_800 / sample_rate)))
+    frames = x.shape[0]
+    pad = 32  # > half the default filter length (10 input samples)
+    peak = 0.0
+    for start in range(0, frames, CHUNK_FRAMES):
+        stop = min(start + CHUNK_FRAMES, frames)
+        lo, hi = max(0, start - pad), min(frames, stop + pad)
+        seg = x[lo:hi] if up == 1 else signal.resample_poly(x[lo:hi], up, 1, axis=0)
+        seg = seg[(start - lo) * up: (stop - lo) * up]
+        if seg.size:
+            peak = max(peak, float(np.abs(seg).max()))
+    peak = max(peak, float(np.abs(x).max()) if x.size else 0.0)
+    return to_db(peak)

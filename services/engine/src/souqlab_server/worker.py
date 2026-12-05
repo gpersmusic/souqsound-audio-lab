@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import logging
 import traceback
 import uuid
@@ -29,6 +30,7 @@ from souqlab_dsp import (
     decode,
     diagnose,
 )
+from souqlab_dsp.master import MasterError, master, normalize_settings
 from souqlab_dsp.export import FORMATS, ExportError, verify_export, write_export
 from souqlab_dsp.loudness import measure_loudness, subblock_bounds
 from souqlab_dsp.process import ChainError, chain_hash, normalize_chain, render_chain
@@ -288,6 +290,57 @@ def _compare(before: dict, after: dict, dx_before: dict | None, dx_after: dict) 
                            if r.get("parameter") not in {x.get("parameter") for x in (dx_before or {}).get("recommendations", [])}]}
 
 
+def _store_processed(storage, job: dict, f: dict, buf: AudioBuffer, y: np.ndarray, *, role: str, folder: str,
+                     name: str, chain_id, progress_from: float = 0.5) -> dict:
+    """Writes processed audio as 32-bit float WAV, reads it back and checks it is
+    exactly what was computed, registers it as a new file (the source is never
+    touched) and analyses it like any upload."""
+    y32 = y.astype(np.float32)
+    _update(job["id"], stage="writing", progress=progress_from)
+    new_id = uuid.uuid4()
+    key = f"u/{job['owner_id']}/p/{f['project_id']}/{folder}/{new_id}.wav"
+    storage.put_bytes(key, _wav_float32(y, buf.sample_rate))
+    with storage.local_copy(key) as path:
+        back, sr_back = sf.read(str(path), dtype="float32", always_2d=True)
+        digest, size = sha256_of(path)
+    if sr_back != buf.sample_rate or back.shape != y32.shape or not np.array_equal(back, y32):
+        raise JobError("render_invalid", "The stored render does not match the processed audio.")
+    db.execute(
+        """insert into audiolab.audio_files
+           (id, owner_id, project_id, role, parent_file_id, chain_id, storage_key, original_filename,
+            declared_size_bytes, size_bytes, sha256, format, codec, sample_rate, channels, bit_depth,
+            duration_seconds, status)
+           values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'wav', 'pcm_f32le', %s, %s, 32, %s, 'ready')""",
+        (new_id, job["owner_id"], f["project_id"], role, f["id"], chain_id, key, name[:255], size, size, digest,
+         buf.sample_rate, buf.channels, buf.frames / buf.sample_rate),
+    )
+    new_file = db.one("select * from audiolab.audio_files where id = %s", (new_id,))
+    start = progress_from + 0.1
+    _update(job["id"], stage="measuring", progress=start)
+    rendered = AudioBuffer(samples=back.astype(np.float64), sample_rate=buf.sample_rate, probe=None)
+
+    def progress(stage: str, frac: float) -> None:
+        _update(job["id"], stage=f"measuring: {stage}", progress=round(start + (0.95 - start) * frac, 3))
+
+    stored = _analyze_and_store(storage, job, new_file, rendered, progress)
+    rep = stored["report"]
+    validation = {
+        "same_length": rendered.frames == buf.frames,
+        "same_channels": rendered.channels == buf.channels,
+        "same_sample_rate": rendered.sample_rate == buf.sample_rate,
+        "stored_bit_exact": True,
+        "report_valid": rep["validation"]["passed"],
+        "above_full_scale": bool(rep["peaks"]["sample_peak_dbfs"] is not None and rep["peaks"]["sample_peak_dbfs"] > 0),
+    }
+    return {"id": new_id, "stored": stored, "validation": validation}
+
+
+def _latest_report(f: dict, owner_id) -> dict | None:
+    return db.one(
+        "select report, diagnosis from audiolab.analysis_reports where audio_file_id = %s and owner_id = %s "
+        "and dsp_version = %s order by created_at desc limit 1", (f["id"], owner_id, DSP_VERSION))
+
+
 def run_render(job_id: str) -> str:
     settings = get_settings()
     storage = make_storage(settings)
@@ -295,63 +348,72 @@ def run_render(job_id: str) -> str:
     def body(job, f):
         row, chain = _load_chain(job)
         buf = _decode_checked(storage, settings, f)
-        before = db.one(
-            "select report, diagnosis from audiolab.analysis_reports where audio_file_id = %s and owner_id = %s "
-            "and dsp_version = %s order by created_at desc limit 1", (f["id"], job["owner_id"], DSP_VERSION))
+        before = _latest_report(f, job["owner_id"])
         _update(job["id"], stage="processing", progress=0.15)
         y, infos = render_chain(buf.samples, buf.sample_rate, chain)
         _check_render(buf.samples, y)
-        y32 = y.astype(np.float32)
-
-        _update(job["id"], stage="writing", progress=0.5)
-        new_id = uuid.uuid4()
-        key = f"u/{job['owner_id']}/p/{f['project_id']}/renders/{new_id}.wav"
-        storage.put_bytes(key, _wav_float32(y, buf.sample_rate))
-        # read back what was stored and check it is exactly what was computed
-        with storage.local_copy(key) as path:
-            back, sr_back = sf.read(str(path), dtype="float32", always_2d=True)
-            digest, size = sha256_of(path)
-        if sr_back != buf.sample_rate or back.shape != y32.shape or not np.array_equal(back, y32):
-            raise JobError("render_invalid", "The stored render does not match the processed audio.")
         base = f["original_filename"].rsplit(".", 1)[0]
-        name = f"{base} ({row['name'] or 'processed'}).wav"[:255]
-        db.execute(
-            """insert into audiolab.audio_files
-               (id, owner_id, project_id, role, parent_file_id, chain_id, storage_key, original_filename,
-                declared_size_bytes, size_bytes, sha256, format, codec, sample_rate, channels, bit_depth,
-                duration_seconds, status)
-               values (%s, %s, %s, 'render', %s, %s, %s, %s, %s, %s, %s, 'wav', 'pcm_f32le', %s, %s, 32, %s, 'ready')""",
-            (new_id, job["owner_id"], f["project_id"], f["id"], row["id"], key, name, size, size, digest,
-             buf.sample_rate, buf.channels, buf.frames / buf.sample_rate),
-        )
-        new_file = db.one("select * from audiolab.audio_files where id = %s", (new_id,))
-
-        _update(job["id"], stage="measuring", progress=0.6)
-        rendered = AudioBuffer(samples=back.astype(np.float64), sample_rate=buf.sample_rate, probe=None)
-
-        def progress(stage: str, frac: float) -> None:
-            _update(job["id"], stage=f"measuring: {stage}", progress=round(0.6 + 0.35 * frac, 3))
-
-        stored = _analyze_and_store(storage, job, new_file, rendered, progress)
-        rep = stored["report"]
-        validation = {
-            "same_length": rendered.frames == buf.frames,
-            "same_channels": rendered.channels == buf.channels,
-            "same_sample_rate": rendered.sample_rate == buf.sample_rate,
-            "stored_bit_exact": True,
-            "report_valid": rep["validation"]["passed"],
-            "above_full_scale": bool(rep["peaks"]["sample_peak_dbfs"] is not None and rep["peaks"]["sample_peak_dbfs"] > 0),
-        }
+        out = _store_processed(storage, job, f, buf, y, role="render", folder="renders",
+                               name=f"{base} ({row['name'] or 'processed'}).wav", chain_id=row["id"])
+        stored, validation = out["stored"], out["validation"]
         warnings = []
         if validation["above_full_scale"]:
             warnings.append("The render has peaks above 0 dBFS. It is stored as 32-bit float, so nothing is clipped "
                             "yet, but lower the gain or add the limiter before exporting to 16/24-bit or MP3.")
-        return {"render_file_id": str(new_id), "report_id": str(stored["id"]), "chain_id": str(row["id"]),
+        return {"render_file_id": str(out["id"]), "report_id": str(stored["id"]), "chain_id": str(row["id"]),
                 "chain_hash": chain_hash(chain), "validation": validation, "warnings": warnings, "modules": infos,
-                "comparison": _compare(before["report"], rep, before["diagnosis"], stored["diagnosis"])
+                "comparison": _compare(before["report"], stored["report"], before["diagnosis"], stored["diagnosis"])
                 if before else None}
 
     return _run(job_id, "render", body)
+
+
+# ------------------------------------------------------------------ master
+def run_master(job_id: str) -> str:
+    settings = get_settings()
+    storage = make_storage(settings)
+
+    def body(job, f):
+        p = job["params"] or {}
+        row = db.one("select * from audiolab.processing_chains where id = %s and owner_id = %s",
+                     (p.get("chain_id"), job["owner_id"]))
+        if row is None:
+            raise JobError("chain_missing", "The mastering settings were deleted.")
+        s = normalize_settings(p.get("target_lufs"), p.get("ceiling_dbtp"), p.get("chain", []),
+                               p.get("limiter_release_ms", 80.0))
+        buf = _decode_checked(storage, settings, f)
+        before = _latest_report(f, job["owner_id"])
+        _update(job["id"], stage="mastering", progress=0.1)
+
+        def progress(i: int) -> None:
+            _update(job["id"], stage=f"mastering: loudness pass {i}", progress=round(min(0.1 + 0.07 * i, 0.45), 3))
+
+        try:
+            y, rep = master(buf.samples, buf.sample_rate, s, progress)
+        except MasterError as e:
+            raise JobError(e.code, e.message) from e
+        if not rep["checks"]["true_peak_under_ceiling"] or not rep["checks"]["finite"]:
+            raise JobError("master_invalid", "The master did not pass its checks (true peak or invalid samples); "
+                           "nothing was saved.")
+        base = f["original_filename"].rsplit(".", 1)[0]
+        label = p.get("profile_name") or "Custom"
+        safe = re.sub(r"[\\/:*?\"<>|]+", "-", label)
+        out = _store_processed(storage, job, f, buf, y, role="master", folder="masters",
+                               name=f"{base} (Master {safe} {s.target_lufs:g} LUFS).wav", chain_id=row["id"])
+        stored, validation = out["stored"], out["validation"]
+        # the stored file is measured again by the analyzer: it must agree with the mastering report
+        a = stored["report"]
+        validation["analysis_agrees_lufs"] = bool(
+            a["loudness"]["integrated_lufs"] is not None
+            and abs(a["loudness"]["integrated_lufs"] - rep["achieved_lufs"]) <= 0.05)
+        validation["analysis_true_peak_under_ceiling"] = bool(
+            a["peaks"]["true_peak_dbtp"] is not None and a["peaks"]["true_peak_dbtp"] <= s.ceiling_dbtp + 0.05)
+        return {"master_file_id": str(out["id"]), "report_id": str(stored["id"]), "chain_id": str(row["id"]),
+                "profile": p.get("profile"), "profile_name": label, "master": rep, "validation": validation,
+                "comparison": _compare(before["report"], a, before["diagnosis"], stored["diagnosis"])
+                if before else None}
+
+    return _run(job_id, "master", body)
 
 
 # ------------------------------------------------------------------- export
