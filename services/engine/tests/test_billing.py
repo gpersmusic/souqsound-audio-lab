@@ -1,0 +1,150 @@
+"""Subscriptions: checkout, signed webhooks, plan limits. Stripe itself is replaced by a fake."""
+import uuid
+
+import dataclasses
+import hashlib
+import hmac
+import json
+import time
+
+import pytest
+
+from souqlab_server import billing, db
+from souqlab_server.config import get_settings
+
+from test_end_to_end import run_worker
+from test_mix_doctor import analysed_file, muddy_mix_bytes
+
+SECRET = "whsec_test"
+
+
+RUN = uuid.uuid4().hex[:12]  # the test database persists between runs
+
+
+@pytest.fixture
+def stripe(monkeypatch):
+    """Billing configured with a fake Stripe that records calls."""
+    cfg = dataclasses.replace(get_settings(), stripe_secret_key="sk_test_x", stripe_webhook_secret=SECRET,
+                              member_codes="SOUQ2026, other", app_url="https://lab.example")
+    monkeypatch.setattr(billing, "get_settings", lambda: cfg)
+    calls = []
+    subs = {}
+
+    def fake(method, path, data=None):
+        calls.append((method, path, data))
+        if path == "/customers":
+            return {"id": f"cus_{uuid.uuid4().hex}"}
+        if path == "/checkout/sessions":
+            return {"id": "cs_1", "url": "https://checkout.stripe.com/c/pay/cs_1"}
+        if path == "/billing_portal/sessions":
+            return {"url": "https://billing.stripe.com/p/session/1"}
+        if path.startswith("/subscriptions/"):
+            return subs[path.rsplit("/", 1)[1]]
+        raise AssertionError(path)
+
+    monkeypatch.setattr(billing, "_stripe", fake)
+
+    class S:
+        pass
+    s = S()
+    s.calls, s.subs, s.cfg = calls, subs, cfg
+    s.enforce = lambda: monkeypatch.setattr(billing, "get_settings", lambda: dataclasses.replace(cfg, billing_enforced=True))
+    return s
+
+
+def send(c, event, secret=SECRET, t=None):
+    body = json.dumps(event).encode()
+    t = int(time.time()) if t is None else t
+    sig = hmac.new(secret.encode(), f"{t}.".encode() + body, hashlib.sha256).hexdigest()
+    return c.post("/v1/billing/webhook", content=body, headers={"stripe-signature": f"t={t},v1={sig}",
+                                                                 "content-type": "application/json"})
+
+
+def sub_event(eid, typ, sub):
+    return {"id": eid, "type": typ, "data": {"object": sub}}
+
+
+def test_plans_are_public(client_as, make_user):
+    c = client_as(make_user())
+    r = c.get("/v1/billing/plans").json()
+    ids = {p["id"]: p for p in r["plans"]}
+    assert ids["member"]["month_cents"] == 500 and ids["member"]["year_cents"] == 5000
+    assert ids["member"]["requires_member_code"] and not ids["standard"]["requires_member_code"]
+    assert r["vat_included"] and r["payments_open"] is False  # no Stripe key in the test environment
+
+
+def test_checkout_then_webhook_activates_the_plan(client_as, make_user, stripe):
+    user = make_user()
+    c = client_as(user)
+    assert c.post("/v1/billing/checkout", json={"plan": "member", "interval": "year"}).status_code == 403
+    assert c.post("/v1/billing/checkout", json={"plan": "member", "interval": "year",
+                                                "member_code": "nope"}).status_code == 403
+    r = c.post("/v1/billing/checkout", json={"plan": "member", "interval": "year", "member_code": " souq2026 "})
+    assert r.status_code == 200 and r.json()["url"].startswith("https://checkout.stripe.com/")
+    data = stripe.calls[-1][2]
+    assert data["line_items[0][price_data][unit_amount]"] == "5000"
+    assert data["line_items[0][price_data][recurring][interval]"] == "year"
+    assert data["subscription_data[metadata][plan]"] == "member"
+    assert data["success_url"] == "https://lab.example/settings?billing=success"
+    # coming back from Checkout changes nothing: only the signed webhook does
+    me = c.get("/v1/billing/me").json()
+    assert me["plan"] == "free"
+    cus = db.one("select stripe_customer_id from audiolab.users where id=%s", (user.id,))["stripe_customer_id"]
+    sub = {"id": "sub_1", "customer": cus, "status": "active", "metadata": {"user_id": str(user.id), "plan": "member",
+           "interval": "year"}, "items": {"data": [{"current_period_end": int(time.time()) + 365 * 86400}]}}
+    stripe.subs["sub_1"] = sub
+    ev = {"id": f"evt_1_{RUN}", "type": "checkout.session.completed",
+          "data": {"object": {"mode": "subscription", "customer": cus, "subscription": "sub_1",
+                              "client_reference_id": str(user.id), "metadata": {"user_id": str(user.id)}}}}
+    assert send(c, ev).json()["result"] == "applied"
+    assert send(c, ev).json()["result"] == "duplicate"
+    me = c.get("/v1/billing/me").json()
+    assert me["plan"] == "member" and me["interval"] == "year" and me["status"] == "active"
+    assert me["current_period_end"] is not None
+    # already subscribed: changes go through the portal
+    assert c.post("/v1/billing/checkout", json={"plan": "studio", "interval": "month"}).status_code == 409
+    assert c.post("/v1/billing/portal").json()["url"].startswith("https://billing.stripe.com/")
+    # cancellation brings the account back to free
+    assert send(c, sub_event(f"evt_2_{RUN}", "customer.subscription.deleted", {**sub, "status": "canceled"})).status_code == 200
+    assert c.get("/v1/billing/me").json()["plan"] == "free"
+
+
+def test_webhook_signature_is_required(client_as, make_user, stripe):
+    c = client_as(make_user())
+    ev = sub_event(f"evt_x_{RUN}", "customer.subscription.updated", {"id": "sub_x", "status": "active"})
+    assert send(c, ev, secret="wrong").status_code == 400
+    assert send(c, ev, t=int(time.time()) - 3600).status_code == 400
+    assert c.post("/v1/billing/webhook", content=b"{}").status_code == 400
+    assert db.one("select count(*) as n from audiolab.billing_events where id='evt_x'")["n"] == 0
+
+
+def test_users_cannot_set_their_own_plan():
+    grants = db.all_rows("select privilege_type, column_name from information_schema.column_privileges "
+                         "where table_schema='audiolab' and table_name='users' and grantee='authenticated' "
+                         "and privilege_type='UPDATE'")
+    assert {g["column_name"] for g in grants} == {"display_name"}
+
+
+def test_limits_apply_only_when_enforced(client_as, make_user, stripe):
+    c = client_as(make_user())
+    _, fid, _ = analysed_file(c, muddy_mix_bytes(3))
+    assert c.post(f"/v1/audio-files/{fid}/exports", json={"format": "wav24"}).status_code == 202  # not enforced
+    run_worker()
+    stripe.enforce()
+    r = c.post(f"/v1/audio-files/{fid}/exports", json={"format": "wav24"})
+    assert r.status_code == 402 and r.json()["error"]["code"] == "plan_format"
+    # the free plan has 2 exports a month; one is already used above
+    assert c.post(f"/v1/audio-files/{fid}/exports", json={"format": "mp3_320"}).status_code == 202
+    r = c.post(f"/v1/audio-files/{fid}/exports", json={"format": "mp3_320"})
+    assert r.status_code == 402 and r.json()["error"]["code"] == "limit_reached"
+    run_worker()
+    me = c.get("/v1/billing/me").json()
+    assert me["enforced"] and me["usage"]["exports"] == 2
+    # masters and renders cannot be downloaded on the free plan
+    ch = c.post("/v1/chains", json={"source_file_id": fid, "chain": []}).json()
+    assert c.post(f"/v1/chains/{ch['id']}/render").status_code == 202
+    run_worker()
+    rid = db.one("select id from audiolab.audio_files where parent_file_id=%s and role='render'", (fid,))["id"]
+    r = c.get(f"/v1/audio-files/{rid}/download")
+    assert r.status_code == 402 and r.json()["error"]["code"] == "plan_download"
+    assert c.get(f"/v1/audio-files/{fid}/download").status_code == 200  # the user's own upload is always theirs

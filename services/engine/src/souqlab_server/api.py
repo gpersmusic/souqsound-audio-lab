@@ -23,7 +23,7 @@ from souqlab_dsp.master import PROFILES, normalize_settings, profile_catalog, se
 from souqlab_dsp.reference import compare as compare_reference
 from souqlab_dsp.process import ChainError, chain_hash, module_catalog, normalize_chain
 
-from . import db
+from . import billing, db
 from .auth import User, current_user
 from .config import get_settings
 from .jobs import enqueue
@@ -38,7 +38,7 @@ app = FastAPI(title="Souqsound Audio Lab API", version="0.2.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
-    allow_methods=["GET", "POST", "PUT", "PATCH", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "Range"],
     expose_headers=["Content-Range", "Accept-Ranges", "Content-Length"],
 )
@@ -225,6 +225,8 @@ def download_url(file_id: uuid.UUID, user: User = Depends(current_user)):
     f = owned_file(user, file_id)
     if f["status"] != "ready":
         raise err(409, "not_ready", "The file is not ready.")
+    if f["role"] in ("render", "master"):
+        _billing_check(user, "download_processed")
     name = download_name(f["original_filename"], f["role"])
     return {"url": storage.presign_get(f["storage_key"], download_name=name), "filename": name,
             "format": f["format"], "bit_depth": f["bit_depth"], "size_bytes": f["size_bytes"]}
@@ -239,6 +241,7 @@ def export_file(file_id: uuid.UUID, body: ExportIn, user: User = Depends(current
     f = owned_file(user, file_id)
     if f["status"] != "ready":
         raise err(409, "not_ready", "The file is not ready.")
+    _billing_check(user, "export", body.format)
     return job_out(_new_job(user, f["id"], "export", {"format": body.format}))
 
 
@@ -429,6 +432,7 @@ def preview_chain(chain_id: uuid.UUID, body: PreviewIn, user: User = Depends(cur
 def render(chain_id: uuid.UUID, user: User = Depends(current_user)):
     row = _owned_chain(user, chain_id)
     owned_file(user, row["source_file_id"])
+    _billing_check(user, "process")
     return job_out(_new_job(user, row["source_file_id"], "render", {"chain_id": str(row["id"])}))
 
 
@@ -499,6 +503,7 @@ def start_master(file_id: uuid.UUID, body: MasterIn, user: User = Depends(curren
     if f["role"] not in ("original", "render", "master"):
         raise err(422, "not_masterable", "Exports cannot be mastered again; master the render or the original.")
     s = _master_settings(body)
+    _billing_check(user, "process")
     label = (body.profile_name or PROFILES.get(body.profile or "", {}).get("name") or "Custom").strip()[:120]
     # the stored chain records the whole master, final limiter included
     record = s.chain + [{"type": "limiter", "params": {"ceiling_dbtp": s.ceiling_dbtp,
@@ -513,6 +518,70 @@ def start_master(file_id: uuid.UUID, body: MasterIn, user: User = Depends(curren
               "target_lufs": s.target_lufs, "ceiling_dbtp": s.ceiling_dbtp,
               "limiter_release_ms": s.limiter_release_ms, "chain": s.chain}
     return job_out(_new_job(user, f["id"], "master", params))
+
+
+# ------------------------------------------------------------------ billing
+def _billing_check(user: User, action: str, export_format: str | None = None) -> None:
+    try:
+        billing.check(user.id, action, export_format)
+    except billing.BillingError as e:
+        raise err(e.status, e.code, e.message)
+
+
+class CheckoutIn(BaseModel):
+    plan: str = Field(pattern="^(member|standard|studio)$")
+    interval: str = Field(pattern="^(month|year)$")
+    member_code: str | None = Field(default=None, max_length=64)
+
+
+@app.get("/v1/billing/plans")
+def billing_plans():
+    """Public: the offers shown on the home page."""
+    return {"plans": billing.public_plans(), "currency": "EUR", "vat_included": True,
+            "payments_open": billing.configured()}
+
+
+@app.get("/v1/billing/me")
+def billing_me(user: User = Depends(current_user)):
+    ensure_user(user)
+    p = billing.user_plan(user.id)
+    plan = billing.PLANS[p["plan"]]
+    return {**p, "name": plan["name"], "limits": {"processing": plan["processing"], "exports": plan["exports"],
+                                                  "export_formats": plan["export_formats"],
+                                                  "download_processed": plan["download_processed"]},
+            "usage": billing.usage(user.id), "enforced": billing.get_settings().billing_enforced,
+            "payments_open": billing.configured()}
+
+
+@app.post("/v1/billing/checkout")
+def billing_checkout(body: CheckoutIn, user: User = Depends(current_user)):
+    ensure_user(user)
+    try:
+        return {"url": billing.checkout(user, body.plan, body.interval, body.member_code)}
+    except billing.BillingError as e:
+        raise err(e.status, e.code, e.message)
+
+
+@app.post("/v1/billing/portal")
+def billing_portal(user: User = Depends(current_user)):
+    try:
+        return {"url": billing.portal(user)}
+    except billing.BillingError as e:
+        raise err(e.status, e.code, e.message)
+
+
+@app.post("/v1/billing/webhook")
+async def billing_webhook(request: Request):
+    payload = await request.body()
+    try:
+        billing.verify_signature(payload, request.headers.get("stripe-signature"),
+                                 billing.get_settings().stripe_webhook_secret or "")
+        result = billing.handle_event(json.loads(payload))
+    except billing.BillingError as e:
+        raise err(e.status, e.code, e.message)
+    except ValueError:
+        raise err(400, "bad_payload", "Invalid JSON.")
+    return {"received": True, "result": result}
 
 
 # ------------------------------------------- local storage (dev / self-host)
