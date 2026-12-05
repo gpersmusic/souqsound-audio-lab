@@ -36,6 +36,7 @@ from souqlab_dsp.truepeak import measure_true_peak
 
 from . import db
 from .config import get_settings
+from .naming import download_name
 from .storage import make_storage, sha256_of
 
 log = logging.getLogger("souqlab.worker")
@@ -403,7 +404,7 @@ def run_export(job_id: str) -> str:
             (job["owner_id"], f["project_id"], f.get("chain_id"), new_id, spec["format"], v["sample_rate"],
              v["bit_depth"], v["export"]["integrated_lufs"], v["export"]["true_peak_dbtp"], db.Jsonb(v)),
         )
-        return {"export_file_id": str(new_id), "filename": name, "format": fmt, "label": spec["label"],
+        return {"export_file_id": str(new_id), "filename": download_name(name, "export"), "format": fmt, "label": spec["label"],
                 "validation": v}
 
     return _run(job_id, "export", body)
