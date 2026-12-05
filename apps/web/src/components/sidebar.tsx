@@ -7,8 +7,8 @@ import { cn } from '@/lib/utils'
 export const NAV = [
   { href: '/dashboard', label: 'Dashboard' },
   { href: '/projects/new', label: 'New Project' },
-  { href: '/mix-doctor', label: 'Mix Doctor', phase: 2 },
-  { href: '/ai-correction', label: 'AI Correction', phase: 2 },
+  { href: '/mix-doctor', label: 'Mix Doctor' },
+  { href: '/ai-correction', label: 'AI Correction' },
   { href: '/mastering', label: 'Mastering Studio', phase: 3 },
   { href: '/reference', label: 'Reference Studio', phase: 4 },
   { href: '/room', label: 'Room Calibration', phase: 5 },

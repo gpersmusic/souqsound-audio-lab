@@ -18,23 +18,24 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 import souqlab_dsp
-from souqlab_dsp import UnsupportedAudioError, probe
+from souqlab_dsp import DSP_VERSION, UnsupportedAudioError, correction_chain, masking, probe
+from souqlab_dsp.process import ChainError, chain_hash, module_catalog, normalize_chain
 
 from . import db
 from .auth import User, current_user
 from .config import get_settings
-from .jobs import enqueue_analysis
+from .jobs import enqueue
 from .storage import LocalStorage, StorageError, make_storage, sha256_of
 
 ALLOWED_EXTENSIONS = {".wav", ".wave", ".aif", ".aiff", ".flac", ".mp3"}
 
 settings = get_settings()
 storage = make_storage(settings)
-app = FastAPI(title="Souqsound Audio Lab API", version="0.1.0")
+app = FastAPI(title="Souqsound Audio Lab API", version="0.2.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
-    allow_methods=["GET", "POST", "PUT", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "Range"],
     expose_headers=["Content-Range", "Accept-Ranges", "Content-Length"],
 )
@@ -170,13 +171,13 @@ def complete_upload(file_id: uuid.UUID, user: User = Depends(current_user)):
             "job": job_out(job)}
 
 
-def _new_analysis_job(user: User, file_id: uuid.UUID) -> dict:
+def _new_job(user: User, file_id, kind: str = "analysis", params: dict | None = None) -> dict:
     job = db.one(
-        "insert into audiolab.processing_jobs (owner_id, audio_file_id, kind) values (%s, %s, 'analysis') returning *",
-        (user.id, file_id),
+        "insert into audiolab.processing_jobs (owner_id, audio_file_id, kind, params) values (%s, %s, %s, %s) returning *",
+        (user.id, file_id, kind, db.Jsonb(params or {})),
     )
     try:
-        enqueue_analysis(str(job["id"]))
+        enqueue(kind, str(job["id"]))
     except Exception:
         db.execute(
             "update audiolab.processing_jobs set status='failed', error_code='queue_unavailable', "
@@ -185,6 +186,10 @@ def _new_analysis_job(user: User, file_id: uuid.UUID) -> dict:
         )
         raise err(503, "queue_unavailable", "The processing queue is not reachable.")
     return job
+
+
+def _new_analysis_job(user: User, file_id) -> dict:
+    return _new_job(user, file_id, "analysis")
 
 
 @app.post("/v1/audio-files/{file_id}/analyze", status_code=202)
@@ -222,9 +227,16 @@ def get_job(job_id: uuid.UUID, user: User = Depends(current_user)):
     if not row:
         raise err(404, "not_found", "Job not found")
     out = job_out(row)
+    out["params"] = row["params"]
     if row["status"] == "succeeded":
-        rep = db.one("select id from audiolab.analysis_reports where job_id=%s", (job_id,))
+        rep = db.one("select id from audiolab.analysis_reports where job_id=%s order by created_at desc limit 1",
+                     (job_id,))
         out["report_id"] = str(rep["id"]) if rep else None
+        res = dict(row["result"] or {})
+        for k in ("original_key", "processed_key"):
+            if k in res:
+                res[k.replace("_key", "_url")] = storage.presign_get(res.pop(k))
+        out["result"] = res
     return out
 
 
@@ -234,7 +246,137 @@ def get_report(report_id: uuid.UUID, user: User = Depends(current_user)):
     if not row:
         raise err(404, "not_found", "Report not found")
     return {"id": str(row["id"]), "audio_file_id": str(row["audio_file_id"]), "created_at": row["created_at"],
-            "report": row["report"]}
+            "report": row["report"], "diagnosis": row["diagnosis"]}
+
+
+# ---------------------------------------------------------------- Mix Doctor
+def _latest_report(user: User, file_id) -> dict:
+    rep = db.one(
+        "select * from audiolab.analysis_reports where audio_file_id=%s and owner_id=%s and dsp_version=%s "
+        "order by created_at desc limit 1", (file_id, user.id, DSP_VERSION))
+    if not rep or rep["diagnosis"] is None:
+        raise err(409, "needs_analysis", "This file needs a fresh analysis before Mix Doctor can use it.")
+    return rep
+
+
+class RecStatusIn(BaseModel):
+    status: str = Field(pattern="^(open|applied|dismissed)$")
+
+
+@app.patch("/v1/recommendations/{rec_id}")
+def set_recommendation_status(rec_id: uuid.UUID, body: RecStatusIn, user: User = Depends(current_user)):
+    row = db.one("update audiolab.mix_recommendations set status=%s where id=%s and owner_id=%s returning id, status",
+                 (body.status, rec_id, user.id))
+    if not row:
+        raise err(404, "not_found", "Recommendation not found")
+    return {"id": str(row["id"]), "status": row["status"]}
+
+
+class SuggestIn(BaseModel):
+    recommendation_ids: list[uuid.UUID] | None = None
+
+
+@app.post("/v1/audio-files/{file_id}/suggested-chain")
+def suggested_chain(file_id: uuid.UUID, body: SuggestIn, user: User = Depends(current_user)):
+    f = owned_file(user, file_id)
+    rep = _latest_report(user, f["id"])
+    rows = db.all_rows(
+        "select id, issue_type, suggested_correction from audiolab.mix_recommendations "
+        "where report_id=%s and owner_id=%s and suggested_correction is not null and status <> 'dismissed'",
+        (rep["id"], user.id))
+    if body.recommendation_ids is not None:
+        wanted = {str(i) for i in body.recommendation_ids}
+        rows = [r for r in rows if str(r["id"]) in wanted]
+    chain = normalize_chain(correction_chain([{**r, "id": str(r["id"])} for r in rows]))
+    return {"report_id": str(rep["id"]), "chain": chain}
+
+
+@app.get("/v1/modules")
+def modules(_user: User = Depends(current_user)):
+    return {"dsp_version": DSP_VERSION, "modules": module_catalog()}
+
+
+class MaskingIn(BaseModel):
+    file_a: uuid.UUID
+    file_b: uuid.UUID
+
+
+@app.post("/v1/masking")
+def masking_check(body: MaskingIn, user: User = Depends(current_user)):
+    fa, fb = owned_file(user, body.file_a), owned_file(user, body.file_b)
+    ra, rb = _latest_report(user, fa["id"]), _latest_report(user, fb["id"])
+    try:
+        out = masking(ra["report"], rb["report"])
+    except ValueError as e:
+        raise err(422, "incomparable", str(e))
+    return {"file_a": str(fa["id"]), "file_b": str(fb["id"]), **out}
+
+
+# ------------------------------------------------------------------- chains
+class ChainIn(BaseModel):
+    source_file_id: uuid.UUID
+    name: str | None = Field(default=None, max_length=200)
+    chain: list[dict]
+    parent_chain_id: uuid.UUID | None = None
+
+
+def chain_out(row: dict) -> dict:
+    return {"id": str(row["id"]), "source_file_id": str(row["source_file_id"]), "project_id": str(row["project_id"]),
+            "parent_chain_id": str(row["parent_chain_id"]) if row["parent_chain_id"] else None,
+            "name": row["name"], "chain": row["chain"], "chain_hash": row["chain_hash"],
+            "created_at": row["created_at"]}
+
+
+@app.post("/v1/chains", status_code=201)
+def save_chain(body: ChainIn, user: User = Depends(current_user)):
+    f = owned_file(user, body.source_file_id)
+    if f["status"] != "ready":
+        raise err(409, "not_ready", "The file is not ready.")
+    try:
+        chain = normalize_chain(body.chain)
+    except ChainError as e:
+        raise err(422, "invalid_chain", str(e))
+    if body.parent_chain_id and not db.one(
+            "select 1 from audiolab.processing_chains where id=%s and owner_id=%s", (body.parent_chain_id, user.id)):
+        raise err(404, "not_found", "Parent chain not found")
+    row = db.one(
+        """insert into audiolab.processing_chains (owner_id, project_id, source_file_id, parent_chain_id, name, chain, chain_hash)
+           values (%s, %s, %s, %s, %s, %s, %s) returning *""",
+        (user.id, f["project_id"], f["id"], body.parent_chain_id, body.name, db.Jsonb(chain), chain_hash(chain)))
+    return chain_out(row)
+
+
+@app.get("/v1/chains/{chain_id}")
+def get_chain(chain_id: uuid.UUID, user: User = Depends(current_user)):
+    return chain_out(_owned_chain(user, chain_id))
+
+
+def _owned_chain(user: User, chain_id) -> dict:
+    row = db.one("select * from audiolab.processing_chains where id=%s and owner_id=%s", (chain_id, user.id))
+    if not row:
+        raise err(404, "not_found", "Chain not found")
+    return row
+
+
+class PreviewIn(BaseModel):
+    start_seconds: float = Field(default=0.0, ge=0)
+    duration_seconds: float = Field(default=30.0, gt=0, le=30)
+
+
+@app.post("/v1/chains/{chain_id}/preview", status_code=202)
+def preview_chain(chain_id: uuid.UUID, body: PreviewIn, user: User = Depends(current_user)):
+    row = _owned_chain(user, chain_id)
+    owned_file(user, row["source_file_id"])
+    return job_out(_new_job(user, row["source_file_id"], "preview",
+                            {"chain_id": str(row["id"]), "start_seconds": body.start_seconds,
+                             "duration_seconds": body.duration_seconds}))
+
+
+@app.post("/v1/chains/{chain_id}/render", status_code=202)
+def render(chain_id: uuid.UUID, user: User = Depends(current_user)):
+    row = _owned_chain(user, chain_id)
+    owned_file(user, row["source_file_id"])
+    return job_out(_new_job(user, row["source_file_id"], "render", {"chain_id": str(row["id"])}))
 
 
 # ------------------------------------------- local storage (dev / self-host)

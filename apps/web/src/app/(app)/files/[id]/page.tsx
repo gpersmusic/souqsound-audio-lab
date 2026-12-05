@@ -1,35 +1,76 @@
 'use client'
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { RecommendationList } from '@/components/doctor/recommendations'
+import { TrendChart } from '@/components/doctor/trend-chart'
 import { LoudnessChart, SpectrumChart } from '@/components/report/charts'
 import { Findings, MetricGrid, StereoAndLevels, TonalBalance } from '@/components/report/sections'
+import { Button } from '@/components/ui/button'
 import { Card, CardHeader } from '@/components/ui/card'
+import { Progress } from '@/components/ui/progress'
 import { WaveformPlayer } from '@/components/waveform-player'
 import { createClient } from '@/lib/supabase/client'
-import type { AudioFile, Report } from '@/lib/types'
+import { api, ApiError } from '@/lib/api'
+import type { AudioFile, Diagnosis, Job, Recommendation, Report } from '@/lib/types'
 import { fmtDuration } from '@/lib/utils'
 
-type ReportRow = { id: string; report: Report; created_at: string }
+type ReportRow = { id: string; report: Report; diagnosis: Diagnosis | null; created_at: string }
 
 export default function FilePage({ params }: { params: { id: string } }) {
   const [file, setFile] = useState<AudioFile | null>(null)
   const [row, setRow] = useState<ReportRow | null>(null)
+  const [recs, setRecs] = useState<Recommendation[]>([])
+  const [renders, setRenders] = useState<AudioFile[]>([])
+  const [parent, setParent] = useState<AudioFile | null>(null)
+  const [job, setJob] = useState<Job | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
+  const load = useCallback(async () => {
     const supabase = createClient()
-    ;(async () => {
-      const [f, r] = await Promise.all([
-        supabase.from('audio_files').select('*').eq('id', params.id).maybeSingle(),
-        supabase.from('analysis_reports').select('id, report, created_at').eq('audio_file_id', params.id)
-          .order('created_at', { ascending: false }).limit(1).maybeSingle(),
-      ])
-      if (f.error || r.error) return setError((f.error ?? r.error)!.message)
-      if (!f.data) return setError('File not found.')
-      setFile(f.data as AudioFile)
-      setRow(r.data as ReportRow | null)
-    })()
+    const [f, r, kids] = await Promise.all([
+      supabase.from('audio_files').select('*').eq('id', params.id).maybeSingle(),
+      supabase.from('analysis_reports').select('id, report, diagnosis, created_at').eq('audio_file_id', params.id)
+        .order('created_at', { ascending: false }).limit(1).maybeSingle(),
+      supabase.from('audio_files').select('*').eq('parent_file_id', params.id).eq('status', 'ready')
+        .order('created_at', { ascending: false }),
+    ])
+    if (f.error || r.error) return setError((f.error ?? r.error)!.message)
+    if (!f.data) return setError('File not found.')
+    const fileRow = f.data as AudioFile
+    setFile(fileRow)
+    setRow(r.data as ReportRow | null)
+    setRenders((kids.data as AudioFile[]) ?? [])
+    if (fileRow.parent_file_id) {
+      const p = await supabase.from('audio_files').select('*').eq('id', fileRow.parent_file_id).maybeSingle()
+      setParent(p.data as AudioFile | null)
+    }
+    if (r.data?.id) {
+      const rr = await supabase.from('mix_recommendations').select('*').eq('report_id', r.data.id)
+      const order = { high: 0, medium: 1, low: 2, info: 3 }
+      setRecs(((rr.data as Recommendation[]) ?? []).sort((a, b) => order[a.severity] - order[b.severity]))
+    }
   }, [params.id])
+
+  useEffect(() => { void load() }, [load])
+
+  // a re-analysis in progress
+  useEffect(() => {
+    if (!job || !['queued', 'running'].includes(job.status)) return
+    const t = setInterval(async () => {
+      const j = await api<Job>(`/v1/jobs/${job.id}`)
+      setJob(j)
+      if (j.status === 'succeeded') void load()
+    }, 1500)
+    return () => clearInterval(t)
+  }, [job, load])
+
+  async function reanalyze() {
+    try {
+      setJob(await api<Job>(`/v1/audio-files/${params.id}/analyze`, { method: 'POST' }))
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not start the analysis.')
+    }
+  }
 
   if (error) return <Card className="text-sm text-red-300">{error}</Card>
   if (!file) return <p className="text-fg-muted">Loading…</p>
@@ -53,10 +94,15 @@ export default function FilePage({ params }: { params: { id: string } }) {
           <h1 className="mt-1 truncate font-display text-3xl font-semibold">{file.original_filename}</h1>
           <div className="mt-1 font-mono text-xs text-fg-faint">
             {file.format?.toUpperCase()} · {file.codec} · {file.bit_depth ? `${file.bit_depth}-bit · ` : ''}{(file.sample_rate ?? 0) / 1000} kHz ·{' '}
-            {file.channels === 1 ? 'mono' : 'stereo'} · {fmtDuration(file.duration_seconds)} · original, read-only
+            {file.channels === 1 ? 'mono' : 'stereo'} · {fmtDuration(file.duration_seconds)} ·{' '}
+            {file.role === 'render' ? 'processed render' : 'original, read-only'}
           </div>
+          {parent && <div className="mt-1 text-sm text-fg-muted">Rendered from <Link className="text-amber hover:underline" href={`/files/${parent.id}`}>{parent.original_filename}</Link></div>}
         </div>
-        {row && <button onClick={downloadJson} className="min-h-[40px] rounded-lg border border-ink-500 px-4 text-sm hover:bg-ink-700">Download report (JSON)</button>}
+        <div className="flex flex-wrap gap-2">
+          {row?.diagnosis && <Link href={`/files/${file.id}/correct`} className="inline-flex min-h-[40px] items-center rounded-lg bg-amber px-4 text-sm font-semibold text-ink hover:bg-[#FFC35C]">Correct this mix</Link>}
+          {row && <button onClick={downloadJson} className="min-h-[40px] rounded-lg border border-ink-500 px-4 text-sm hover:bg-ink-700">Download report (JSON)</button>}
+        </div>
       </div>
 
       <Card><WaveformPlayer fileId={file.id} /></Card>
@@ -70,6 +116,26 @@ export default function FilePage({ params }: { params: { id: string } }) {
             <Card><CardHeader title="Loudness over time" hint="LUFS" /><LoudnessChart report={r} /></Card>
             <Card><CardHeader title="Spectrum" hint="dBFS per 1/6 octave" /><SpectrumChart report={r} /></Card>
           </div>
+          <Card>
+            <CardHeader title="Mix Doctor" hint={row?.diagnosis ? `${recs.filter((x) => x.status !== 'dismissed').length} to look at` : undefined} />
+            {!row?.diagnosis ? (
+              <div className="flex flex-col gap-3 text-sm text-fg-muted">
+                <p>This report was made before Mix Doctor existed. Analyse the file again to get a diagnosis and corrections.</p>
+                {job && ['queued', 'running'].includes(job.status)
+                  ? <Progress value={job.progress} label="Analysis progress" />
+                  : <Button className="w-fit" onClick={() => void reanalyze()}>Run Mix Doctor</Button>}
+                {job?.status === 'failed' && <p className="text-red-300">{job.error_message}</p>}
+              </div>
+            ) : (
+              <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                <RecommendationList recs={recs} onStatus={(id, status) => setRecs((xs) => xs.map((x) => (x.id === id ? { ...x, status } : x)))} />
+                <div>
+                  <div className="label mb-2">Spectrum against its own trend</div>
+                  <TrendChart report={r} diagnosis={row.diagnosis} />
+                </div>
+              </div>
+            )}
+          </Card>
           <div className="grid gap-5 lg:grid-cols-2">
             <Card><CardHeader title="Measured problems" hint={`${r.findings.length} found`} /><Findings findings={r.findings} /></Card>
             <div className="flex flex-col gap-5">
@@ -77,6 +143,19 @@ export default function FilePage({ params }: { params: { id: string } }) {
               <Card><CardHeader title="Stereo, peaks and defects" /><StereoAndLevels r={r} /></Card>
             </div>
           </div>
+          {renders.length > 0 && (
+            <Card>
+              <CardHeader title="Processed versions" hint={`${renders.length}`} />
+              <ul className="divide-y divide-ink-600">
+                {renders.map((x) => (
+                  <li key={x.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                    <Link href={`/files/${x.id}`} className="truncate hover:text-amber">{x.original_filename}</Link>
+                    <span className="font-mono text-xs text-fg-faint">{new Date(x.created_at).toLocaleString()}</span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
           <p className="text-xs text-fg-faint">
             DSP {r.dsp_version} · settings {r.settings_hash} · validation {r.validation.passed ? 'passed' : 'failed'} · {r.spectrum.method}
           </p>

@@ -14,6 +14,9 @@ export type AudioFile = {
   size_bytes: number | null
   rejection_message: string | null
   created_at: string
+  role?: 'original' | 'reference' | 'room_measurement' | 'render' | 'stem' | 'export'
+  parent_file_id?: string | null
+  chain_id?: string | null
 }
 
 export type Job = {
@@ -25,6 +28,8 @@ export type Job = {
   error_code: string | null
   error_message: string | null
   report_id?: string | null
+  kind?: 'analysis' | 'preview' | 'render'
+  result?: Record<string, any> | null
 }
 
 export type Finding = {
@@ -92,4 +97,75 @@ export type Report = {
   }
   findings: Finding[]
   validation: { passed: boolean; errors: string[] }
+}
+
+export type Severity = 'info' | 'low' | 'medium' | 'high'
+
+export type ChainModule = {
+  type: string
+  params: Record<string, number>
+  bypass: boolean
+  id?: string
+  source?: string
+}
+
+export type ModuleSpec = {
+  type: string
+  label: string
+  params: Record<string, { min: number; max: number; default: number; unit: string; label: string; integer: boolean }>
+}
+
+/** A row of audiolab.mix_recommendations */
+export type Recommendation = {
+  id: string
+  report_id: string
+  rec_key: string | null
+  issue_type: string
+  severity: Severity
+  freq_low_hz: number | null
+  freq_high_hz: number | null
+  parameter: string | null
+  measured_value: number | null
+  threshold_value: number | null
+  unit: string | null
+  explanation: string
+  recommendation: string | null
+  suggested_correction: { type: string; params: Record<string, number> } | null
+  details: { title: string; times_seconds?: number[] | null } | null
+  status: 'open' | 'applied' | 'dismissed'
+}
+
+export type Diagnosis = {
+  version: number
+  settings_hash: string
+  bandwidth_limit_hz: number
+  notes: string[]
+  spectrum_trend: { band_centers_hz: number[]; trend_dbfs: (number | null)[]; deviation_db: (number | null)[] }
+  measurements: Record<string, any>
+}
+
+export type PreviewResult = {
+  chain_id: string
+  start_seconds: number
+  duration_seconds: number
+  original_url: string
+  processed_url: string
+  original: { integrated_lufs: number | null; true_peak_dbtp: number | null; sample_peak_dbfs: number | null }
+  processed: { integrated_lufs: number | null; true_peak_dbtp: number | null; sample_peak_dbfs: number | null }
+  loudness_match_db: number | null
+  modules: Record<string, any>[]
+}
+
+export type RenderResult = {
+  render_file_id: string
+  report_id: string
+  chain_id: string
+  validation: Record<string, boolean>
+  warnings: string[]
+  modules: Record<string, any>[]
+  comparison: null | {
+    metrics: Record<string, { before: number | null; after: number | null; change: number | null }>
+    issues: { issue_type: string; title: string; unit: string | null; before: number | null; after: number | null; still_flagged: boolean }[]
+    new_issues: { issue_type: string; title: string }[]
+  }
 }
