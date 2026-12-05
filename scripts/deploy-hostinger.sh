@@ -19,8 +19,10 @@ die() { printf '\n\033[1;31mERROR: %s\033[0m\n' "$*" >&2; exit 1; }
 [ "$(id -u)" -eq 0 ] || die "Run this as root (the hPanel browser terminal logs you in as root)."
 
 # Answers come from the terminal even when this script is piped from curl.
-ask() { local prompt="$1" var; read -r -p "$prompt" var < /dev/tty; printf '%s' "$var"; }
-ask_secret() { local prompt="$1" var; read -r -s -p "$prompt" var < /dev/tty; echo > /dev/tty; printf '%s' "$var"; }
+# Strip bracketed-paste markers that some browser terminals add around pasted text.
+clean() { local v="$1"; v="${v//$'\e[200~'/}"; v="${v//$'\e[201~'/}"; printf '%s' "$v"; }
+ask() { local prompt="$1" var; read -r -p "$prompt" var < /dev/tty; clean "$var"; }
+ask_secret() { local prompt="$1" var; read -r -s -p "$prompt" var < /dev/tty; echo > /dev/tty; clean "$var"; }
 
 if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>&1; then
   say "Installing Docker"
@@ -69,6 +71,7 @@ if [ ! -f .env ]; then
   echo "Supabase dashboard > Connect > Session pooler shows the host."
   DB_HOST="$(ask "Pooler host [aws-0-eu-west-3.pooler.supabase.com]: ")"
   DB_HOST="${DB_HOST:-aws-0-eu-west-3.pooler.supabase.com}"
+  [[ "$DB_HOST" =~ ^[A-Za-z0-9.-]+\.supabase\.com$ ]] || die "That is not a pooler host (it should end in .supabase.com). Run again and press Enter at that question; the password comes next."
   DB_PASS="$(ask_secret "Supabase database password (hidden): ")"
   [ -n "$DB_PASS" ] || die "The database password is required."
   # Special characters (* @ : / ...) must be percent-encoded inside the URL.
