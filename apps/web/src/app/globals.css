@@ -6,3 +6,7 @@
 body { @apply bg-ink text-fg antialiased; }
 .label { @apply text-[11px] uppercase tracking-[0.08em] text-fg-faint; }
 .card { @apply rounded-xl border border-ink-600 bg-ink-800; }
+
+@keyframes ms-grow { from { transform: scaleY(0.04); } to { transform: scaleY(1); } }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
