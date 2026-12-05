@@ -12,7 +12,7 @@ as_pg "$PGBIN/initdb" -D "$tmp/data" -U postgres -A trust -E UTF8 --locale=C.UTF
 as_pg "$PGBIN/pg_ctl" -D "$tmp/data" -o "-k $tmp -p 54330 -c listen_addresses=''" -l "$tmp/pg.log" start >/dev/null
 psql -h "$tmp" -p 54330 -U postgres -q -c "create database t"
 psql -h "$tmp" -p 54330 -U postgres -d t -q -v ON_ERROR_STOP=1 -f "$root/supabase/tests/supabase_stub.sql"
-psql -h "$tmp" -p 54330 -U postgres -d t -q -v ON_ERROR_STOP=1 -f "$root/supabase/migrations/0001_audiolab_schema.sql"
+for m in "$root"/supabase/migrations/*.sql; do psql -h "$tmp" -p 54330 -U postgres -d t -q -v ON_ERROR_STOP=1 -f "$m"; done
 redis-server --port 6390 --save '' --appendonly no --daemonize no >/dev/null & redis_pid=$!
 sleep 0.5
 export DATABASE_URL="postgresql://postgres@/t?host=$tmp&port=54330"

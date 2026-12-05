@@ -10,5 +10,5 @@ trap '"$PGBIN/pg_ctl" -D "$tmp/data" stop -m immediate >/dev/null 2>&1 || true; 
 run() { psql -h "$tmp" -p 54329 -U postgres -v ON_ERROR_STOP=1 -q "$@"; }
 run -c "create database t"
 run -d t -f "$here/supabase_stub.sql"
-run -d t -f "$here/../migrations/0001_audiolab_schema.sql"
+for m in "$here"/../migrations/*.sql; do run -d t -f "$m"; done
 run -d t -f "$here/rls_test.sql"

@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import { Card, CardHeader } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
+import { MaskingCheck } from '@/components/doctor/masking-check'
 import { Uploader } from '@/components/uploader'
 import { createClient } from '@/lib/supabase/client'
 import type { AudioFile, Job, Project } from '@/lib/types'
@@ -21,7 +22,8 @@ export default function ProjectPage({ params }: { params: { id: string } }) {
       supabase.from('projects').select('*').eq('id', params.id).maybeSingle(),
       supabase.from('audio_files')
         .select('*, processing_jobs(id, status, stage, progress, error_code, error_message, created_at)')
-        .eq('project_id', params.id).eq('role', 'original').neq('status', 'awaiting_upload')
+        .eq('project_id', params.id).in('role', ['original', 'render']).neq('status', 'awaiting_upload')
+        .eq('processing_jobs.kind', 'analysis')
         .order('created_at', { ascending: false })
         .order('created_at', { referencedTable: 'processing_jobs', ascending: false }),
     ])
@@ -65,7 +67,7 @@ export default function ProjectPage({ params }: { params: { id: string } }) {
                       ? <Link href={`/files/${f.id}`} className="font-medium hover:text-amber">{f.original_filename}</Link>
                       : <span className="font-medium">{f.original_filename}</span>}
                     <div className="font-mono text-xs text-fg-faint">
-                      {f.status === 'rejected' ? 'rejected'
+                      {f.role === 'render' && 'processed · '}{f.status === 'rejected' ? 'rejected'
                         : `${f.format?.toUpperCase()} · ${f.bit_depth ? `${f.bit_depth}-bit · ` : ''}${(f.sample_rate ?? 0) / 1000} kHz · ${f.channels === 1 ? 'mono' : 'stereo'} · ${fmtDuration(f.duration_seconds)} · ${fmtBytes(f.size_bytes)}`}
                     </div>
                   </div>
@@ -74,7 +76,7 @@ export default function ProjectPage({ params }: { params: { id: string } }) {
                       : !job ? '—'
                       : job.status === 'succeeded' ? 'Analysis ready'
                       : job.status === 'failed' ? 'Analysis failed'
-                      : job.status === 'queued' ? 'Waiting for worker' : `Analyzing: ${job.stage ?? ''}`}
+                      : job.status === 'queued' ? 'Waiting for worker' : `Working: ${job.stage ?? ''}`}
                   </span>
                 </div>
                 {job && ['queued', 'running'].includes(job.status) && <Progress value={job.progress} label="Analysis progress" />}
@@ -84,6 +86,10 @@ export default function ProjectPage({ params }: { params: { id: string } }) {
             )
           })}
         </ul>
+      </Card>
+      <Card>
+        <CardHeader title="Masking check" hint="two parts of a song" />
+        <MaskingCheck files={files.filter((f) => f.status === 'ready' && f.processing_jobs?.some((j) => j.status === 'succeeded'))} />
       </Card>
     </div>
   )

@@ -19,12 +19,23 @@ def queue() -> Queue:
     return Queue(s.queue_name, connection=Redis.from_url(s.redis_url))
 
 
-def enqueue_analysis(job_id: str) -> None:
+TASKS = {
+    "analysis": "souqlab_server.worker.run_analysis",
+    "preview": "souqlab_server.worker.run_preview",
+    "render": "souqlab_server.worker.run_render",
+}
+
+
+def enqueue(kind: str, job_id: str) -> None:
     queue().enqueue(
-        "souqlab_server.worker.run_analysis",
+        TASKS[kind],
         job_id,
-        job_id=f"analysis-{job_id}",
+        job_id=f"{kind}-{job_id}",
         job_timeout=JOB_TIMEOUT_SECONDS,
         result_ttl=3600,
         failure_ttl=7 * 24 * 3600,
     )
+
+
+def enqueue_analysis(job_id: str) -> None:
+    enqueue("analysis", job_id)

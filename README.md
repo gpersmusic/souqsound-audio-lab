@@ -3,8 +3,9 @@
 **Your Studio. Your Sound. Your Master.**
 
 Browser-based audio analysis, mix correction and mastering for independent producers.
-This repository holds **Phase 1**: architecture, authentication, dashboard, upload,
-waveform player and a real, validated audio analyzer.
+This repository holds **Phase 1** (architecture, authentication, dashboard, upload,
+waveform player, a real, validated audio analyzer) and **Phase 2** (Mix Doctor and the
+processing engine).
 
 Nothing in this app is simulated. Every number on a report is measured from the
 uploaded samples, and a job is only marked successful after its output passes
@@ -32,6 +33,36 @@ Validation (all automated, see `packages/dsp/tests`):
   white and pink noise, identical / inverted / uncorrelated stereo, DC, clipping, silence.
 - Format handling: bit-exact WAV/AIFF/FLAC decoding, MP3 gapless trim, rejection of non-audio, Ogg and 6-channel files.
 - Determinism: the same file always yields a byte-identical report.
+
+## What Phase 2 adds
+
+**Processing engine** (`souqlab_dsp.process`), float64, deterministic, never applied to the original:
+bell EQ, low/high shelf (RBJ cookbook), Butterworth high/low-pass, DC removal, gain, compressor
+(soft knee, smooth decoupled peak detector, make-up, dry/wet), split-band de-esser, mono bass (zero-phase),
+stereo width, look-ahead true-peak limiter (re-measured after limiting, never assumed). Chains are JSON,
+validated against fixed parameter ranges, hashed, and versioned.
+
+**Mix Doctor** (`souqlab_dsp.diagnose`): boomy low end, muddy low mids, boxy mids, harsh upper mids
+(each compared with the track's own robust spectral trend), dull top end (skipped for band-limited
+MP3s), sub-20 Hz rumble, narrow resonances, sharp 5-9 kHz bursts (sibilance), a wide low end, phase
+problems, DC offset, clipping and over-limiting. Each issue stores the measured value, the threshold and,
+where one exists, a correction as a chain module. Masking is checked between two uploaded parts.
+
+**Correction flow**: suggestions become a chain you can edit, a 30 s preview renders original and
+processed sections with measured loudness for a loudness-matched A/B, and a full render is written as
+32-bit float WAV, read back and compared sample by sample, then analysed and diagnosed again so the
+before/after numbers are real.
+
+Validation (`packages/dsp/tests/test_processing.py`, `test_diagnose.py`, `services/engine/tests/test_mix_doctor.py`):
+
+- Null test for every module at its neutral setting (residual < 1e-12) and for bypass (bit-exact).
+- EQ: gain at centre equals the design exactly; measured sine response and impulse response match the
+  design within 0.1 dB; shelves are at half gain at the corner; high-pass is -3 dB at the cutoff.
+- Compressor static curve within 0.2 dB at three threshold/ratio settings; untouched below threshold.
+- Limiter never exceeds its true-peak ceiling (measured at 4x) and only ever reduces gain.
+- De-esser reduces sibilant bursts by > 6 dB while the low band changes < 0.1 dB.
+- Mix Doctor finds mud, boxiness, harshness and boom at the right frequency on test mixes built to
+  contain them, reports nothing on a clean mix, and applying its own correction clears the issue.
 
 ## Layout
 
