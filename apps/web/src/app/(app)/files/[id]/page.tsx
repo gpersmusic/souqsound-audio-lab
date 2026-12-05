@@ -36,7 +36,7 @@ export default function FilePage({ params }: { params: { id: string } }) {
       supabase.from('analysis_reports').select('id, report, diagnosis, created_at').eq('audio_file_id', params.id)
         .order('created_at', { ascending: false }).limit(1).maybeSingle(),
       supabase.from('audio_files').select('*').eq('parent_file_id', params.id).eq('status', 'ready')
-        .in('role', ['render', 'export']).order('created_at', { ascending: false }),
+        .in('role', ['render', 'master', 'export']).order('created_at', { ascending: false }),
     ])
     if (f.error || r.error) return setError((f.error ?? r.error)!.message)
     if (!f.data) return setError('File not found.')
@@ -102,13 +102,16 @@ export default function FilePage({ params }: { params: { id: string } }) {
           <div className="mt-1 font-mono text-xs text-fg-faint">
             {file.format?.toUpperCase()} · {file.codec} · {file.bit_depth ? `${file.bit_depth}-bit · ` : ''}{(file.sample_rate ?? 0) / 1000} kHz ·{' '}
             {file.channels === 1 ? 'mono' : 'stereo'} · {fmtDuration(file.duration_seconds)} ·{' '}
-            {file.role === 'render' ? 'processed render' : 'original, read-only'}
+            {file.role === 'render' ? 'processed render' : file.role === 'master' ? 'master' : file.role === 'export' ? 'export' : 'original, read-only'}
           </div>
           {parent && <div className="mt-1 text-sm text-fg-muted">Rendered from <Link className="text-amber hover:underline" href={`/files/${parent.id}`}>{parent.original_filename}</Link></div>}
         </div>
         <div className="flex flex-wrap items-start gap-2">
-          <DownloadButton fileId={file.id} primary={file.role === 'render'}
-            label={file.role === 'render' ? 'Download WAV (32-bit float)' : 'Download original'} />
+          <DownloadButton fileId={file.id} primary={file.role === 'render' || file.role === 'master'}
+            label={file.role === 'render' || file.role === 'master' ? 'Download WAV (32-bit float)' : 'Download'} />
+          {file.role !== 'export' && (
+            <Link href={`/files/${file.id}/master`} className="inline-flex min-h-[40px] items-center rounded-lg border border-amber px-4 text-sm font-semibold text-amber hover:bg-amber/10">Master this</Link>
+          )}
           {row?.diagnosis && <Link href={`/files/${file.id}/correct`} className="inline-flex min-h-[40px] items-center rounded-lg bg-amber px-4 text-sm font-semibold text-ink hover:bg-[#FFC35C]">Correct this mix</Link>}
           {row && <button onClick={downloadJson} className="min-h-[40px] rounded-lg border border-ink-500 px-4 text-sm hover:bg-ink-700">Download report (JSON)</button>}
         </div>
@@ -116,7 +119,7 @@ export default function FilePage({ params }: { params: { id: string } }) {
 
       <Card><WaveformPlayer fileId={file.id} /></Card>
 
-      {file.role === 'render' && parent && (
+      {(file.role === 'render' || file.role === 'master') && parent && (
         <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <Card>
             <CardHeader title="Before / after" hint="whole track" />
@@ -165,7 +168,7 @@ export default function FilePage({ params }: { params: { id: string } }) {
           </div>
           {renders.length > 0 && (
             <Card>
-              <CardHeader title="Processed versions and exports" hint={`${renders.length}`} />
+              <CardHeader title="Renders, masters and exports" hint={`${renders.length}`} />
               <ul className="divide-y divide-ink-600">
                 {renders.map((x) => (
                   <li key={x.id} className="flex items-center justify-between gap-3 py-2 text-sm">

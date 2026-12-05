@@ -64,6 +64,25 @@ Validation (`packages/dsp/tests/test_processing.py`, `test_diagnose.py`, `servic
 - Mix Doctor finds mud, boxiness, harshness and boom at the right frequency on test mixes built to
   contain them, reports nothing on a clean mix, and applying its own correction clears the issue.
 
+## What Phase 3 adds
+
+**Mastering Studio** (`souqlab_dsp.master`): 12 genre profiles as starting points (streaming, pop, boom bap, trap,
+modern rap, drill, R&B, electronic, rock, Arabic pop / Raï / Chaabi, acoustic, loud), each an editable chain, a
+loudness target (-30 to -5 LUFS), a true-peak ceiling and a limiter release. The mix is brought to -18 LUFS so a
+profile behaves the same on every song, the chain runs, then the gain into the true-peak limiter is searched
+(secant / regula falsi) until the limited output measures the target within 0.1 LU. The limiter checks both the
+BS.1770 meter and a stricter 8x reconstruction, so other meters (ffmpeg ebur128) agree with the ceiling.
+The master is stored as 32-bit float, read back bit-exact and analysed again; users can save their own profiles.
+
+**Export Center**: every master and render can be exported to WAV 24/16-bit (TPDF dither), WAV 32-bit float,
+FLAC 24/16 or MP3 320; each export is re-opened and compared with its source. Downloads are named
+"souqsoundlab - <song>".
+
+Validation (`packages/dsp/tests/test_master.py`, `services/engine/tests/test_mastering.py`): every profile and
+several custom targets reach the target within 0.1 LU under the ceiling (measured independently); the master
+does not depend on the mix level; a quiet target leaves the limiter idle (output = mix x one gain);
+deterministic; invalid settings rejected.
+
 ## Layout
 
 ```

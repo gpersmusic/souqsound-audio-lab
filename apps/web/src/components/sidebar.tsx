@@ -9,10 +9,10 @@ export const NAV = [
   { href: '/projects/new', label: 'New Project' },
   { href: '/mix-doctor', label: 'Mix Doctor' },
   { href: '/ai-correction', label: 'AI Correction' },
-  { href: '/mastering', label: 'Mastering Studio', phase: 3 },
+  { href: '/mastering', label: 'Mastering Studio' },
   { href: '/reference', label: 'Reference Studio', phase: 4 },
   { href: '/room', label: 'Room Calibration', phase: 5 },
-  { href: '/export', label: 'Export Center', phase: 3 },
+  { href: '/export', label: 'Export Center' },
   { href: '/settings', label: 'Settings' },
 ]
 

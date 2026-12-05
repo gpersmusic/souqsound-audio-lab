@@ -118,7 +118,7 @@ def _required_gain(x: np.ndarray, sr: int, ceiling_lin: float) -> np.ndarray:
 
 
 def limiter(x: np.ndarray, sr: int, *, ceiling_dbtp: float = -1.0, lookahead_ms: float = 1.5,
-            release_ms: float = 80.0, max_passes: int = 4) -> tuple[np.ndarray, dict]:
+            release_ms: float = 80.0, max_passes: int = 6) -> tuple[np.ndarray, dict]:
     """Look-ahead true-peak limiter (zero latency: the gain curve is computed
     offline from future samples).
 
@@ -128,14 +128,14 @@ def limiter(x: np.ndarray, sr: int, *, ceiling_dbtp: float = -1.0, lookahead_ms:
     inter-sample peaks, so the output is re-measured and, if it still exceeds
     the ceiling, limited again with the measured overshoot (at most
     `max_passes` passes). The final true peak is reported, never assumed."""
-    from ..truepeak import measure_true_peak
+    from ..truepeak import measure_true_peak, strict_true_peak
 
     look = max(1, int(round(lookahead_ms * 1e-3 * sr)))
     rel = time_coef(release_ms, sr)
-    target = float(ceiling_dbtp)
+    target = float(ceiling_dbtp) - 0.0005  # a hair under, so rounding can never leave it above
     y = x
     total_gr = np.zeros(x.shape[0])
-    tp = None
+    tp = strict = None
     passes = 0
     for passes in range(1, max_passes + 1):
         req = _required_gain(y, sr, 10.0 ** (target / 20.0))
@@ -145,13 +145,18 @@ def limiter(x: np.ndarray, sr: int, *, ceiling_dbtp: float = -1.0, lookahead_ms:
         g = _release(np.minimum(s, req), rel)
         y = y * g[:, None]
         total_gr += -20.0 * np.log10(np.maximum(g, 1e-12))
-        bounds = np.array([0, y.shape[0]])
-        tp = measure_true_peak(y, sr, bounds).true_peak_dbtp
-        if tp is None or tp <= ceiling_dbtp + 1e-9:
+        tp = measure_true_peak(y, sr, np.array([0, y.shape[0]])).true_peak_dbtp
+        strict = strict_true_peak(y, sr)
+        worst = max(v for v in (tp, strict, -np.inf) if v is not None)
+        if worst <= ceiling_dbtp:
             break
-        target -= (tp - ceiling_dbtp) + 0.005
+        target -= (worst - ceiling_dbtp) + 0.005
+    worst = max((v for v in (tp, strict) if v is not None), default=None)
     return y, {"max_gain_reduction_db": float(total_gr.max()) if total_gr.size else 0.0,
-               "output_true_peak_dbtp": tp, "passes": passes}
+               "mean_gain_reduction_db": float(total_gr.mean()) if total_gr.size else 0.0,
+               "share_over_1db": float((total_gr > 1.0).mean()) if total_gr.size else 0.0,
+               # the higher of the BS.1770 reading and the stricter 8x estimate
+               "output_true_peak_dbtp": worst, "bs1770_true_peak_dbtp": tp, "passes": passes}
 
 
 def _forward_min(a: np.ndarray, look: int) -> np.ndarray:

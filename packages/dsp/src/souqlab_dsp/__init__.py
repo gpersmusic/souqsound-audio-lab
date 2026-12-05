@@ -10,6 +10,7 @@ DSP_VERSION = "0.2.0"
 from .audio_io import AudioBuffer, ProbeResult, UnsupportedAudioError, decode, probe  # noqa: E402
 from .analyze import analyze, AnalysisSettings  # noqa: E402
 from .diagnose import DiagnosisSettings, correction_chain, diagnose, masking  # noqa: E402
+from .master import MasterError, MasterSettings, master, profile_catalog  # noqa: E402
 
 __all__ = [
     "DSP_VERSION",
@@ -24,4 +25,8 @@ __all__ = [
     "diagnose",
     "correction_chain",
     "masking",
+    "MasterError",
+    "MasterSettings",
+    "master",
+    "profile_catalog",
 ]
