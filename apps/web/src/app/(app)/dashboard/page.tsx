@@ -1,0 +1,79 @@
+import Link from 'next/link'
+import { Card, CardHeader } from '@/components/ui/card'
+import { createClient } from '@/lib/supabase/server'
+import { fmt, fmtDuration } from '@/lib/utils'
+
+export const dynamic = 'force-dynamic'
+
+export default async function Dashboard() {
+  const supabase = createClient()
+  const [{ data: projects, error }, { data: reports }] = await Promise.all([
+    supabase.from('projects').select('id, name, genre, created_at, audio_files(count)').order('created_at', { ascending: false }).limit(50),
+    supabase.from('analysis_reports')
+      .select('id, audio_file_id, integrated_lufs, true_peak_dbtp, loudness_range_lu, finding_count, created_at, audio_files(original_filename, duration_seconds)')
+      .order('created_at', { ascending: false }).limit(8),
+  ])
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <div className="label">Dashboard</div>
+          <h1 className="mt-1 font-display text-3xl font-semibold">Your projects</h1>
+        </div>
+        <Link href="/projects/new" className="rounded-lg bg-amber px-4 py-3 text-sm font-semibold text-ink hover:bg-[#FFC35C]">+ New project</Link>
+      </div>
+
+      {error && (
+        <Card className="border-red-900 text-sm text-red-300">
+          Could not load projects: {error.message}. Check that the audiolab schema is migrated and exposed in Supabase.
+        </Card>
+      )}
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card>
+          <CardHeader title="Projects" hint={`${projects?.length ?? 0}`} />
+          {projects && projects.length > 0 ? (
+            <ul className="divide-y divide-ink-600">
+              {projects.map((p) => (
+                <li key={p.id}>
+                  <Link href={`/projects/${p.id}`} className="flex items-center justify-between gap-3 py-3 hover:text-amber">
+                    <span className="font-medium">{p.name}</span>
+                    <span className="text-xs text-fg-faint">
+                      {(p.audio_files as unknown as { count: number }[])?.[0]?.count ?? 0} files
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-fg-muted">No projects yet. Create one and upload a mix to get a full analysis report.</p>
+          )}
+        </Card>
+        <Card>
+          <CardHeader title="Latest analyses" hint="measured" />
+          {reports && reports.length > 0 ? (
+            <ul className="divide-y divide-ink-600">
+              {reports.map((r) => {
+                const f = r.audio_files as unknown as { original_filename: string; duration_seconds: number } | null
+                return (
+                  <li key={r.id}>
+                    <Link href={`/files/${r.audio_file_id}`} className="flex items-center justify-between gap-3 py-3 hover:text-amber">
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">{f?.original_filename}</span>
+                        <span className="text-xs text-fg-faint">{fmtDuration(f?.duration_seconds)} · {r.finding_count} findings</span>
+                      </span>
+                      <span className="whitespace-nowrap font-mono text-sm text-amber">{fmt(r.integrated_lufs)} LUFS</span>
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : (
+            <p className="text-sm text-fg-muted">Analyses appear here once a file has been uploaded and measured.</p>
+          )}
+        </Card>
+      </div>
+    </div>
+  )
+}

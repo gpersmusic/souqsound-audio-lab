@@ -1,0 +1,56 @@
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from functools import lru_cache
+
+
+def _env(name: str, default: str | None = None, required: bool = False) -> str | None:
+    v = os.environ.get(name, default)
+    if required and not v:
+        raise RuntimeError(f"Environment variable {name} is required")
+    return v
+
+
+@dataclass(frozen=True)
+class Settings:
+    database_url: str
+    redis_url: str
+    supabase_url: str
+    supabase_anon_key: str
+    public_api_url: str
+    signing_secret: str
+    storage_backend: str  # "local" or "s3"
+    local_storage_dir: str
+    s3_endpoint_url: str | None
+    s3_bucket: str | None
+    s3_region: str | None
+    s3_access_key_id: str | None
+    s3_secret_access_key: str | None
+    max_upload_bytes: int
+    max_duration_seconds: float
+    cors_origins: list[str] = field(default_factory=list)
+    queue_name: str = "analysis"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    backend = _env("STORAGE_BACKEND", "local")
+    return Settings(
+        database_url=_env("DATABASE_URL", required=True),
+        redis_url=_env("REDIS_URL", "redis://localhost:6379/0"),
+        supabase_url=(_env("SUPABASE_URL", "") or "").rstrip("/"),
+        supabase_anon_key=_env("SUPABASE_ANON_KEY", "") or "",
+        public_api_url=(_env("PUBLIC_API_URL", "http://localhost:8000") or "").rstrip("/"),
+        signing_secret=_env("SIGNING_SECRET", required=True),
+        storage_backend=backend,
+        local_storage_dir=_env("LOCAL_STORAGE_DIR", "./data/storage"),
+        s3_endpoint_url=_env("S3_ENDPOINT_URL"),
+        s3_bucket=_env("S3_BUCKET"),
+        s3_region=_env("S3_REGION"),
+        s3_access_key_id=_env("S3_ACCESS_KEY_ID"),
+        s3_secret_access_key=_env("S3_SECRET_ACCESS_KEY"),
+        max_upload_bytes=int(_env("MAX_UPLOAD_BYTES", str(1024**3))),
+        max_duration_seconds=float(_env("MAX_DURATION_SECONDS", str(30 * 60))),
+        cors_origins=[o.strip() for o in (_env("CORS_ORIGINS", "http://localhost:3000") or "").split(",") if o.strip()],
+    )

@@ -1,0 +1,9 @@
+.env
+.env.local
+data/
+.venv/
+node_modules/
+.next/
+__pycache__/
+*.egg-info/
+*.pyc

@@ -1,0 +1,44 @@
+# Local / single-server setup: web app, job API, DSP worker and Redis.
+# Configure with a .env file next to this one (copy .env.example).
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    restart: unless-stopped
+
+  api:
+    build: { context: ., dockerfile: services/engine/Dockerfile }
+    env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      STORAGE_BACKEND: local
+      LOCAL_STORAGE_DIR: /data/storage
+    volumes: ["./data/storage:/data/storage"]
+    ports: ["8000:8000"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on: [redis]
+    restart: unless-stopped
+
+  worker:
+    build: { context: ., dockerfile: services/engine/Dockerfile }
+    command: ["rq", "worker", "--url", "redis://redis:6379/0", "analysis"]
+    env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      STORAGE_BACKEND: local
+      LOCAL_STORAGE_DIR: /data/storage
+    volumes: ["./data/storage:/data/storage"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on: [redis]
+    restart: unless-stopped
+
+  web:
+    build:
+      context: apps/web
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: ${PUBLIC_SUPABASE_URL:-${SUPABASE_URL}}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY}
+        NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:8000}
+    ports: ["3000:3000"]
+    depends_on: [api]
+    restart: unless-stopped
