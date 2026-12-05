@@ -1,0 +1,241 @@
+"""Subscriptions: plans, limits, and Stripe Checkout / Billing Portal / webhooks.
+
+Stripe is called over its REST API with httpx. Prices are sent inline with each
+Checkout session (price_data), so nothing has to be created in the Stripe
+dashboard first. The plan stored on a user changes only when a signed Stripe
+webhook says so, never because a browser came back from Checkout.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import os
+import time
+from datetime import datetime, timezone
+
+import httpx
+
+from . import db
+from .config import get_settings
+
+STRIPE_API = os.environ.get("STRIPE_API_BASE", "https://api.stripe.com/v1")  # overridable for local tests
+
+# prices in euro cents, VAT included
+PLANS: dict[str, dict] = {
+    "free": {"name": "Découverte", "month": 0, "year": 0, "processing": 5, "exports": 2, "export_formats": ["mp3_320"],
+             "download_processed": False, "storage_gb": 1},
+    "member": {"name": "Membre Souqsound", "month": 500, "year": 5000, "processing": 30, "exports": None,
+               "export_formats": None, "download_processed": True, "storage_gb": 10, "requires_code": True},
+    "standard": {"name": "Standard", "month": 900, "year": 9000, "processing": 30, "exports": None,
+                 "export_formats": None, "download_processed": True, "storage_gb": 10},
+    "studio": {"name": "Studio", "month": 1900, "year": 19000, "processing": 100, "exports": None,
+               "export_formats": None, "download_processed": True, "storage_gb": 50},
+}
+PAID = ("member", "standard", "studio")
+ACTIVE_STATUSES = ("active", "trialing", "past_due")  # past_due keeps access while Stripe retries the card
+
+
+class BillingError(Exception):
+    def __init__(self, status: int, code: str, message: str):
+        super().__init__(message)
+        self.status, self.code, self.message = status, code, message
+
+
+def configured() -> bool:
+    return bool(get_settings().stripe_secret_key)
+
+
+def public_plans() -> list[dict]:
+    return [{"id": k, "name": v["name"], "month_cents": v["month"], "year_cents": v["year"],
+             "processing_per_month": v["processing"], "exports_per_month": v["exports"],
+             "export_formats": v["export_formats"], "download_processed": v["download_processed"],
+             "storage_gb": v["storage_gb"], "requires_member_code": bool(v.get("requires_code"))}
+            for k, v in PLANS.items()]
+
+
+def member_code_ok(code: str | None) -> bool:
+    codes = [c.strip().upper() for c in (get_settings().member_codes or "").split(",") if c.strip()]
+    given = (code or "").strip().upper()
+    return bool(given) and any(hmac.compare_digest(given, c) for c in codes)
+
+
+# ------------------------------------------------------------------ limits
+def _month_start() -> datetime:
+    now = datetime.now(timezone.utc)
+    return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+
+def user_plan(user_id) -> dict:
+    row = db.one("select plan, plan_status, plan_interval, current_period_end, stripe_customer_id "
+                 "from audiolab.users where id = %s", (user_id,)) or {}
+    return {"plan": row.get("plan") or "free", "status": row.get("plan_status"),
+            "interval": row.get("plan_interval"), "current_period_end": row.get("current_period_end"),
+            "has_customer": bool(row.get("stripe_customer_id"))}
+
+
+def usage(user_id) -> dict:
+    since = _month_start()
+    proc = db.one("select count(*) as n from audiolab.processing_jobs where owner_id = %s and kind in "
+                  "('render', 'master') and status <> 'failed' and created_at >= %s", (user_id, since))["n"]
+    exp = db.one("select count(*) as n from audiolab.processing_jobs where owner_id = %s and kind = 'export' "
+                 "and status <> 'failed' and created_at >= %s", (user_id, since))["n"]
+    return {"since": since.isoformat(), "processing": proc, "exports": exp}
+
+
+def check(user_id, action: str, export_format: str | None = None) -> None:
+    """Raises BillingError(402) when the user's plan does not allow `action`.
+    Does nothing while billing is not enforced (BILLING_ENFORCED unset)."""
+    if not get_settings().billing_enforced:
+        return
+    plan = PLANS[user_plan(user_id)["plan"]]
+    if action == "process":
+        if usage(user_id)["processing"] >= plan["processing"]:
+            raise BillingError(402, "limit_reached",
+                               f"Your plan includes {plan['processing']} masters or renders a month and they are used. "
+                               "Upgrade to continue this month.")
+    elif action == "export":
+        if plan["export_formats"] is not None and export_format not in plan["export_formats"]:
+            raise BillingError(402, "plan_format", "This format needs a paid plan. The free plan exports MP3 320.")
+        if plan["exports"] is not None and usage(user_id)["exports"] >= plan["exports"]:
+            raise BillingError(402, "limit_reached",
+                               f"Your plan includes {plan['exports']} exports a month and they are used.")
+    elif action == "download_processed":
+        if not plan["download_processed"]:
+            raise BillingError(402, "plan_download", "Downloading masters and renders needs a paid plan. "
+                                                     "On the free plan, export them as MP3.")
+
+
+# ------------------------------------------------------------------ Stripe
+def _stripe(method: str, path: str, data: dict | None = None) -> dict:
+    s = get_settings()
+    r = httpx.request(method, f"{STRIPE_API}{path}", data=data, auth=(s.stripe_secret_key, ""), timeout=20)
+    if r.status_code >= 400:
+        msg = (r.json().get("error") or {}).get("message", "Stripe error") if r.headers.get(
+            "content-type", "").startswith("application/json") else "Stripe error"
+        raise BillingError(502, "stripe_error", msg)
+    return r.json()
+
+
+def _customer(user) -> str:
+    row = db.one("select stripe_customer_id from audiolab.users where id = %s", (user.id,))
+    if row and row["stripe_customer_id"]:
+        return row["stripe_customer_id"]
+    c = _stripe("POST", "/customers", {"email": user.email or "", "metadata[user_id]": str(user.id)})
+    db.execute("update audiolab.users set stripe_customer_id = %s where id = %s", (c["id"], user.id))
+    return c["id"]
+
+
+def checkout(user, plan: str, interval: str, member_code: str | None) -> str:
+    if not configured():
+        raise BillingError(503, "billing_unavailable", "Le paiement en ligne n’est pas encore ouvert.")
+    if plan not in PAID or interval not in ("month", "year"):
+        raise BillingError(422, "invalid_plan", "Unknown plan.")
+    if PLANS[plan].get("requires_code") and not member_code_ok(member_code):
+        raise BillingError(403, "member_code", "Ce code membre Souqsound n’est pas valide.")
+    current = user_plan(user.id)
+    if current["plan"] in PAID and current["status"] in ACTIVE_STATUSES:
+        raise BillingError(409, "already_subscribed", "Tu as déjà un abonnement : modifie-le depuis les Réglages.")
+    s = get_settings()
+    p = PLANS[plan]
+    meta = {"user_id": str(user.id), "plan": plan, "interval": interval}
+    data = {
+        "mode": "subscription",
+        "customer": _customer(user),
+        "client_reference_id": str(user.id),
+        "line_items[0][quantity]": "1",
+        "line_items[0][price_data][currency]": "eur",
+        "line_items[0][price_data][unit_amount]": str(p[interval]),
+        "line_items[0][price_data][tax_behavior]": "inclusive",
+        "line_items[0][price_data][recurring][interval]": interval,
+        "line_items[0][price_data][product_data][name]": f"Souqsound Audio Lab · {p['name']}",
+        "success_url": f"{s.app_url}/settings?billing=success",
+        "cancel_url": f"{s.app_url}/?billing=cancelled#offres",
+        "allow_promotion_codes": "false",
+    }
+    for k, v in meta.items():
+        data[f"metadata[{k}]"] = v
+        data[f"subscription_data[metadata][{k}]"] = v
+    return _stripe("POST", "/checkout/sessions", data)["url"]
+
+
+def portal(user) -> str:
+    if not configured():
+        raise BillingError(503, "billing_unavailable", "Le paiement en ligne n’est pas encore ouvert.")
+    row = db.one("select stripe_customer_id from audiolab.users where id = %s", (user.id,))
+    if not row or not row["stripe_customer_id"]:
+        raise BillingError(404, "no_customer", "You have no subscription to manage yet.")
+    return _stripe("POST", "/billing_portal/sessions",
+                   {"customer": row["stripe_customer_id"], "return_url": f"{get_settings().app_url}/settings"})["url"]
+
+
+def verify_signature(payload: bytes, header: str | None, secret: str, tolerance: int = 300) -> None:
+    """Stripe-Signature: t=<unix>,v1=<hex hmac-sha256 of "t.payload">."""
+    if not header or not secret:
+        raise BillingError(400, "bad_signature", "Missing signature.")
+    parts = dict(p.split("=", 1) for p in header.split(",") if "=" in p)
+    sigs = [v for k, v in (p.split("=", 1) for p in header.split(",") if "=" in p) if k == "v1"]
+    try:
+        t = int(parts.get("t", ""))
+    except ValueError:
+        raise BillingError(400, "bad_signature", "Bad signature header.")
+    expected = hmac.new(secret.encode(), f"{t}.".encode() + payload, hashlib.sha256).hexdigest()
+    if not any(hmac.compare_digest(expected, s) for s in sigs):
+        raise BillingError(400, "bad_signature", "Signature does not match.")
+    if abs(time.time() - t) > tolerance:
+        raise BillingError(400, "bad_signature", "Signature is too old.")
+
+
+def _period_end(sub: dict):
+    ts = sub.get("current_period_end")
+    if ts is None:  # newer API versions keep it on the subscription items
+        items = (sub.get("items") or {}).get("data") or []
+        ts = items[0].get("current_period_end") if items else None
+    return datetime.fromtimestamp(ts, timezone.utc) if ts else None
+
+
+def _apply_subscription(sub: dict) -> str | None:
+    meta = sub.get("metadata") or {}
+    row = db.one("select id from audiolab.users where stripe_customer_id = %s", (sub.get("customer"),))
+    user_id = (row or {}).get("id") or meta.get("user_id")
+    if not user_id:
+        return None
+    status = sub.get("status")
+    plan = meta.get("plan") if meta.get("plan") in PAID else None
+    interval = meta.get("interval") if meta.get("interval") in ("month", "year") else None
+    if status in ACTIVE_STATUSES and plan:
+        db.execute("""update audiolab.users set plan = %s, plan_interval = %s, plan_status = %s,
+                      current_period_end = %s, stripe_subscription_id = %s,
+                      stripe_customer_id = coalesce(stripe_customer_id, %s), updated_at = now() where id = %s""",
+                   (plan, interval, status, _period_end(sub), sub.get("id"), sub.get("customer"), user_id))
+    else:  # canceled, unpaid, incomplete_expired...: back to free
+        db.execute("""update audiolab.users set plan = 'free', plan_status = %s, current_period_end = null,
+                      stripe_subscription_id = null, updated_at = now()
+                      where id = %s and (stripe_subscription_id is null or stripe_subscription_id = %s)""",
+                   (status, user_id, sub.get("id")))
+    return str(user_id)
+
+
+def handle_event(event: dict) -> str:
+    """Applies one verified Stripe event once. Returns 'applied', 'duplicate' or 'ignored'."""
+    eid, typ = event.get("id"), event.get("type", "")
+    if not eid:
+        raise BillingError(400, "bad_event", "Event without id.")
+    if db.one("select 1 from audiolab.billing_events where id = %s", (eid,)):
+        return "duplicate"
+    obj = (event.get("data") or {}).get("object") or {}
+    user_id = None
+    if typ in ("customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted"):
+        user_id = _apply_subscription(obj)
+    elif typ == "checkout.session.completed" and obj.get("mode") == "subscription":
+        uid = (obj.get("metadata") or {}).get("user_id") or obj.get("client_reference_id")
+        if uid and obj.get("customer"):
+            db.execute("update audiolab.users set stripe_customer_id = coalesce(stripe_customer_id, %s) where id = %s",
+                       (obj["customer"], uid))
+        if obj.get("subscription"):
+            user_id = _apply_subscription(_stripe("GET", f"/subscriptions/{obj['subscription']}"))
+    else:
+        db.execute("insert into audiolab.billing_events (id, type) values (%s, %s) on conflict do nothing", (eid, typ))
+        return "ignored"
+    db.execute("insert into audiolab.billing_events (id, type, user_id) values (%s, %s, %s) on conflict do nothing",
+               (eid, typ, user_id))
+    return "applied"
