@@ -65,8 +65,9 @@ class LocalStorage:
     def presign_put(self, key: str, size_bytes: int, content_type: str | None = None) -> dict:
         return {"url": self._url("PUT", key, size_bytes), "method": "PUT", "headers": {}}
 
-    def presign_get(self, key: str) -> str:
-        return self._url("GET", key)
+    def presign_get(self, key: str, download_name: str | None = None) -> str:
+        url = self._url("GET", key)
+        return f"{url}&{urlencode({'dl': download_name})}" if download_name else url
 
     def exists(self, key: str) -> bool:
         return self.path(key).is_file()
@@ -126,10 +127,12 @@ class S3Storage:  # pragma: no cover - needs real credentials; see README
         url = self.client.generate_presigned_url("put_object", Params=params, ExpiresIn=URL_TTL_SECONDS)
         return {"url": url, "method": "PUT", "headers": {}}
 
-    def presign_get(self, key: str) -> str:
-        return self.client.generate_presigned_url(
-            "get_object", Params={"Bucket": self.bucket, "Key": _safe_key(key)}, ExpiresIn=URL_TTL_SECONDS
-        )
+    def presign_get(self, key: str, download_name: str | None = None) -> str:
+        params = {"Bucket": self.bucket, "Key": _safe_key(key)}
+        if download_name:
+            safe = download_name.replace('"', "")
+            params["ResponseContentDisposition"] = f'attachment; filename="{safe}"'
+        return self.client.generate_presigned_url("get_object", Params=params, ExpiresIn=URL_TTL_SECONDS)
 
     def exists(self, key: str) -> bool:
         try:

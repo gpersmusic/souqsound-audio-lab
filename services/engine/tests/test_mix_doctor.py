@@ -98,6 +98,13 @@ def test_diagnose_suggest_preview_render(make_user, client_as):
     assert orig["status"] == "ready" and "/originals/" in orig["storage_key"]
     rr = c.get(f"/v1/reports/{out['report_id']}").json()
     assert rr["audio_file_id"] == out["render_file_id"]
+    # the render can be downloaded as an attachment, exactly as stored
+    dl = c.get(f"/v1/audio-files/{out['render_file_id']}/download").json()
+    assert dl["filename"].endswith(".wav") and dl["bit_depth"] == 32
+    got = c.get(path_of(dl["url"]))
+    assert got.status_code == 200 and "attachment" in got.headers["content-disposition"]
+    y, sr = sf.read(io.BytesIO(got.content))
+    assert sr == SR and y.shape == (12 * SR, 2)
 
 
 def test_invalid_chains_are_rejected(make_user, client_as):
@@ -151,3 +158,37 @@ def test_masking_between_two_files(make_user, client_as):
     r = c.post("/v1/masking", json={"file_a": fa, "file_b": fb})
     assert r.status_code == 200, r.text
     assert any(x["freq_low_hz"] <= 250 <= x["freq_high_hz"] for x in r.json()["regions"])
+
+
+@pytest.mark.parametrize("fmt,ext,bits", [("wav24", "wav", 24), ("wav16", "wav", 16), ("mp3_320", "mp3", None)])
+def test_export_formats_are_verified_and_downloadable(make_user, client_as, fmt, ext, bits):
+    c = client_as(make_user())
+    _, fid, _ = analysed_file(c, muddy_mix_bytes(4))
+    r = c.post(f"/v1/audio-files/{fid}/exports", json={"format": fmt})
+    assert r.status_code == 202, r.text
+    run_worker()
+    job = c.get(f"/v1/jobs/{r.json()['id']}").json()
+    assert job["status"] == "succeeded", job
+    v = job["result"]["validation"]
+    assert v["passed"] and v["bit_depth"] == bits
+    eid = job["result"]["export_file_id"]
+    row = db.one("select * from audiolab.export_history where render_file_id=%s", (eid,))
+    assert row["validated"] is True and row["format"] == ext
+    dl = c.get(f"/v1/audio-files/{eid}/download").json()
+    assert dl["filename"].endswith(f".{ext}")
+    got = c.get(path_of(dl["url"]))
+    assert got.status_code == 200 and len(got.content) == dl["size_bytes"]
+
+
+def test_export_refuses_clipping(make_user, client_as):
+    c = client_as(make_user())
+    _, fid, _ = analysed_file(c, muddy_mix_bytes(3))
+    ch = c.post("/v1/chains", json={"source_file_id": fid, "chain": [{"type": "gain", "params": {"gain_db": 24}}]}).json()
+    c.post(f"/v1/chains/{ch['id']}/render")
+    run_worker()
+    render_id = db.one("select id from audiolab.audio_files where parent_file_id=%s and role='render'", (fid,))["id"]
+    r = c.post(f"/v1/audio-files/{render_id}/exports", json={"format": "wav24"})
+    run_worker()
+    job = c.get(f"/v1/jobs/{r.json()['id']}").json()
+    assert job["status"] == "failed" and job["error_code"] == "over_full_scale"
+    assert c.post(f"/v1/audio-files/{render_id}/exports", json={"format": "ogg"}).status_code == 422

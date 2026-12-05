@@ -8,6 +8,9 @@ import { Button } from '@/components/ui/button'
 import { Card, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
+import { CompareView } from '@/components/compare-view'
+import { DownloadButton } from '@/components/download-button'
+import { ExportPanel } from '@/components/export-panel'
 import { WaveformPlayer } from '@/components/waveform-player'
 import { api, ApiError } from '@/lib/api'
 import { createClient } from '@/lib/supabase/client'
@@ -202,13 +205,14 @@ export default function CorrectPage({ params }: { params: { id: string } }) {
         <Button onClick={() => void runRender()} disabled={busy(rj) || chain.length === 0}>Render</Button>
         {busy(rj) && <div className="mt-4"><Progress value={rj!.progress} label="Render progress" /><p className="mt-1 text-xs text-fg-faint">{rj!.stage}</p></div>}
         {rj?.status === 'failed' && <p className="mt-3 text-sm text-red-300">{rj.error_message}</p>}
-        {rendered && <RenderSummary r={rendered} />}
+        {rendered && <RenderSummary r={rendered} sourceId={params.id} />}
       </Card>
     </div>
   )
 }
 
-function RenderSummary({ r }: { r: RenderResult }) {
+function RenderSummary({ r, sourceId }: { r: RenderResult; sourceId: string }) {
+  const lufs = r.comparison?.metrics.integrated_lufs
   const checks: [string, boolean][] = [
     ['Same length', r.validation.same_length], ['Same channels', r.validation.same_channels],
     ['Same sample rate', r.validation.same_sample_rate], ['Stored file matches the processed audio', r.validation.stored_bit_exact],
@@ -218,7 +222,19 @@ function RenderSummary({ r }: { r: RenderResult }) {
     <div className="mt-5 flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-sm font-semibold text-amber">Render validated</span>
+        <DownloadButton fileId={r.render_file_id} primary label="Download WAV (32-bit float)" />
         <Link href={`/files/${r.render_file_id}`} className="text-sm underline hover:text-amber">Open the processed file</Link>
+      </div>
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div>
+          <div className="label mb-2">Before / after, whole track</div>
+          <CompareView originalId={sourceId} processedId={r.render_file_id}
+            originalLufs={lufs?.before ?? null} processedLufs={lufs?.after ?? null} />
+        </div>
+        <div>
+          <div className="label mb-2">Download in another format</div>
+          <ExportPanel fileId={r.render_file_id} />
+        </div>
       </div>
       <ul className="grid gap-1 text-sm sm:grid-cols-2">
         {checks.map(([k, ok]) => <li key={k} className={ok ? 'text-fg-muted' : 'text-red-300'}>{ok ? '✓' : '✗'} {k}</li>)}

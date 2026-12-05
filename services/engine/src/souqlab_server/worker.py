@@ -29,6 +29,7 @@ from souqlab_dsp import (
     decode,
     diagnose,
 )
+from souqlab_dsp.export import FORMATS, ExportError, verify_export, write_export
 from souqlab_dsp.loudness import measure_loudness, subblock_bounds
 from souqlab_dsp.process import ChainError, chain_hash, normalize_chain, render_chain
 from souqlab_dsp.truepeak import measure_true_peak
@@ -94,6 +95,10 @@ def _run(job_id: str, kind: str, body) -> str:
                 result=db.Jsonb(result) if result is not None else None)
         return "succeeded"
     except (UnsupportedAudioError, JobError) as e:
+        _update(job_id, status="failed", stage="failed", error_code=e.code, error_message=e.message,
+                finished_at=_now())
+        return "failed"
+    except ExportError as e:
         _update(job_id, status="failed", stage="failed", error_code=e.code, error_message=e.message,
                 finished_at=_now())
         return "failed"
@@ -346,3 +351,59 @@ def run_render(job_id: str) -> str:
                 if before else None}
 
     return _run(job_id, "render", body)
+
+
+# ------------------------------------------------------------------- export
+def run_export(job_id: str) -> str:
+    import tempfile
+    from pathlib import Path
+
+    settings = get_settings()
+    storage = make_storage(settings)
+
+    def body(job, f):
+        fmt = (job["params"] or {}).get("format")
+        if fmt not in FORMATS:
+            raise JobError("format", "Unknown export format.")
+        spec = FORMATS[fmt]
+        buf = _decode_checked(storage, settings, f)
+        _update(job["id"], stage="encoding", progress=0.3)
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / f"export.{spec['ext']}"
+            exp = write_export(buf.samples, buf.sample_rate, fmt, out, seed=int(uuid.UUID(str(job["id"])).int % (2**32)))
+            _update(job["id"], stage="verifying", progress=0.6)
+            v = verify_export(buf.samples, buf.sample_rate, exp)
+            if not v["passed"]:
+                failed = [k for k, val in v["checks"].items() if val is False]
+                raise JobError("export_invalid", "The exported file did not match the source: " + ", ".join(failed))
+            new_id = uuid.uuid4()
+            key = f"u/{job['owner_id']}/p/{f['project_id']}/exports/{new_id}.{spec['ext']}"
+            storage.put_bytes(key, out.read_bytes())
+            with storage.local_copy(key) as path:
+                digest, size = sha256_of(path)
+        base = f["original_filename"].rsplit(".", 1)[0]
+        tag = {"wav32f": "32f", "wav24": "24bit", "wav16": "16bit", "flac24": "24bit", "flac16": "16bit",
+               "mp3_320": "320k"}[fmt]
+        name = f"{base} [{tag}].{spec['ext']}"[-255:]
+        codec = {"wav32f": "pcm_f32le", "wav24": "pcm_s24le", "wav16": "pcm_s16le"}.get(fmt, spec["format"])
+        db.execute(
+            """insert into audiolab.audio_files
+               (id, owner_id, project_id, role, parent_file_id, chain_id, storage_key, original_filename,
+                declared_size_bytes, size_bytes, sha256, format, codec, sample_rate, channels, bit_depth,
+                duration_seconds, status)
+               values (%s, %s, %s, 'export', %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'ready')""",
+            (new_id, job["owner_id"], f["project_id"], f["id"], f.get("chain_id"), key, name, size, size, digest,
+             spec["format"], codec, v["sample_rate"], buf.channels, v["bit_depth"], v["frames"] / v["sample_rate"]),
+        )
+        db.execute(
+            """insert into audiolab.export_history
+               (owner_id, project_id, chain_id, render_file_id, format, sample_rate, bit_depth, integrated_lufs,
+                true_peak_dbtp, validation, validated)
+               values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, true)""",
+            (job["owner_id"], f["project_id"], f.get("chain_id"), new_id, spec["format"], v["sample_rate"],
+             v["bit_depth"], v["export"]["integrated_lufs"], v["export"]["true_peak_dbtp"], db.Jsonb(v)),
+        )
+        return {"export_file_id": str(new_id), "filename": name, "format": fmt, "label": spec["label"],
+                "validation": v}
+
+    return _run(job_id, "export", body)

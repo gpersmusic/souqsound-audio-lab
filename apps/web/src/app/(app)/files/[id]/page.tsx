@@ -8,6 +8,9 @@ import { Findings, MetricGrid, StereoAndLevels, TonalBalance } from '@/component
 import { Button } from '@/components/ui/button'
 import { Card, CardHeader } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
+import { CompareView } from '@/components/compare-view'
+import { DownloadButton } from '@/components/download-button'
+import { ExportPanel } from '@/components/export-panel'
 import { WaveformPlayer } from '@/components/waveform-player'
 import { createClient } from '@/lib/supabase/client'
 import { api, ApiError } from '@/lib/api'
@@ -22,6 +25,7 @@ export default function FilePage({ params }: { params: { id: string } }) {
   const [recs, setRecs] = useState<Recommendation[]>([])
   const [renders, setRenders] = useState<AudioFile[]>([])
   const [parent, setParent] = useState<AudioFile | null>(null)
+  const [parentLufs, setParentLufs] = useState<number | null>(null)
   const [job, setJob] = useState<Job | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -32,7 +36,7 @@ export default function FilePage({ params }: { params: { id: string } }) {
       supabase.from('analysis_reports').select('id, report, diagnosis, created_at').eq('audio_file_id', params.id)
         .order('created_at', { ascending: false }).limit(1).maybeSingle(),
       supabase.from('audio_files').select('*').eq('parent_file_id', params.id).eq('status', 'ready')
-        .order('created_at', { ascending: false }),
+        .in('role', ['render', 'export']).order('created_at', { ascending: false }),
     ])
     if (f.error || r.error) return setError((f.error ?? r.error)!.message)
     if (!f.data) return setError('File not found.')
@@ -43,6 +47,9 @@ export default function FilePage({ params }: { params: { id: string } }) {
     if (fileRow.parent_file_id) {
       const p = await supabase.from('audio_files').select('*').eq('id', fileRow.parent_file_id).maybeSingle()
       setParent(p.data as AudioFile | null)
+      const pr = await supabase.from('analysis_reports').select('report').eq('audio_file_id', fileRow.parent_file_id)
+        .order('created_at', { ascending: false }).limit(1).maybeSingle()
+      setParentLufs((pr.data?.report as Report | undefined)?.loudness.integrated_lufs ?? null)
     }
     if (r.data?.id) {
       const rr = await supabase.from('mix_recommendations').select('*').eq('report_id', r.data.id)
@@ -99,13 +106,26 @@ export default function FilePage({ params }: { params: { id: string } }) {
           </div>
           {parent && <div className="mt-1 text-sm text-fg-muted">Rendered from <Link className="text-amber hover:underline" href={`/files/${parent.id}`}>{parent.original_filename}</Link></div>}
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-start gap-2">
+          <DownloadButton fileId={file.id} primary={file.role === 'render'}
+            label={file.role === 'render' ? 'Download WAV (32-bit float)' : 'Download original'} />
           {row?.diagnosis && <Link href={`/files/${file.id}/correct`} className="inline-flex min-h-[40px] items-center rounded-lg bg-amber px-4 text-sm font-semibold text-ink hover:bg-[#FFC35C]">Correct this mix</Link>}
           {row && <button onClick={downloadJson} className="min-h-[40px] rounded-lg border border-ink-500 px-4 text-sm hover:bg-ink-700">Download report (JSON)</button>}
         </div>
       </div>
 
       <Card><WaveformPlayer fileId={file.id} /></Card>
+
+      {file.role === 'render' && parent && (
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <Card>
+            <CardHeader title="Before / after" hint="whole track" />
+            <CompareView originalId={parent.id} processedId={file.id} originalLufs={parentLufs}
+              processedLufs={r?.loudness.integrated_lufs ?? null} />
+          </Card>
+          <Card><CardHeader title="Download" hint="choose a format" /><ExportPanel fileId={file.id} /></Card>
+        </div>
+      )}
 
       {!r ? (
         <Card className="text-sm text-fg-muted">No analysis report yet. It appears here once the worker has measured this file.</Card>
@@ -145,12 +165,15 @@ export default function FilePage({ params }: { params: { id: string } }) {
           </div>
           {renders.length > 0 && (
             <Card>
-              <CardHeader title="Processed versions" hint={`${renders.length}`} />
+              <CardHeader title="Processed versions and exports" hint={`${renders.length}`} />
               <ul className="divide-y divide-ink-600">
                 {renders.map((x) => (
                   <li key={x.id} className="flex items-center justify-between gap-3 py-2 text-sm">
                     <Link href={`/files/${x.id}`} className="truncate hover:text-amber">{x.original_filename}</Link>
-                    <span className="font-mono text-xs text-fg-faint">{new Date(x.created_at).toLocaleString()}</span>
+                    <span className="flex items-center gap-3">
+                      <span className="font-mono text-xs text-fg-faint">{new Date(x.created_at).toLocaleString()}</span>
+                      <DownloadButton fileId={x.id} label="Download" />
+                    </span>
                   </li>
                 ))}
               </ul>
