@@ -83,6 +83,19 @@ several custom targets reach the target within 0.1 LU under the ceiling (measure
 does not depend on the mix level; a quiet target leaves the limiter idle (output = mix x one gain);
 deterministic; invalid settings rejected.
 
+## What Phase 4 adds
+
+**Reference Studio** (`souqlab_dsp.reference`): upload a released song as a reference and compare a mix with
+it from the two analysis reports. Spectra are normalised to integrated loudness and aligned on the median band
+difference between 50 Hz and 10 kHz, so level never reads as tone. Seven regions (sub to air) with level and
+width differences, loudness, dynamics (LRA, PLR, crest, quiet parts) and stereo/low-end metrics, a level-matched
+A/B, and broad EQ moves (at most 4 dB) that open the Mastering Studio with the reference's loudness as target.
+Bands above a lossy file's cut-off are left out. Tests: identical files compare as identical; +6 dB of level is
+not a tonal difference; a +5 dB high shelf is found in the highs and air only and the suggestion halves the error;
+width and band-limited references.
+
+Playback: one track plays at a time across the app, and playback stops when the page changes.
+
 ## Layout
 
 ```

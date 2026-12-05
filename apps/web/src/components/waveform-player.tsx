@@ -14,6 +14,7 @@ type Peaks = { data: number[][]; duration_seconds: number }
 export function WaveformPlayer({ fileId, onTime }: { fileId: string; onTime?: (t: number) => void }) {
   const box = useRef<HTMLDivElement>(null)
   const ws = useRef<WaveSurfer | null>(null)
+  const media = useRef<HTMLAudioElement | null>(null)
   const [playing, setPlaying] = useState(false)
   const [time, setTime] = useState(0)
   const [duration, setDuration] = useState(0)
@@ -29,6 +30,7 @@ export function WaveformPlayer({ fileId, onTime }: { fileId: string; onTime?: (t
         ])
         if (cancelled || !box.current) return
         const audio = new Audio()
+        media.current = audio
         audio.crossOrigin = 'anonymous'
         audio.preload = 'metadata'
         audio.src = url
@@ -56,7 +58,14 @@ export function WaveformPlayer({ fileId, onTime }: { fileId: string; onTime?: (t
         setError(e instanceof ApiError ? e.message : 'Could not load the waveform.')
       }
     })()
-    return () => { cancelled = true; ws.current?.destroy(); ws.current = null }
+    return () => {
+      cancelled = true
+      ws.current?.destroy()
+      ws.current = null
+      // WaveSurfer leaves a media element it was given alone: stop it, or it keeps playing after the page changes
+      if (media.current) { media.current.pause(); media.current.removeAttribute('src'); media.current.load() }
+      media.current = null
+    }
   }, [fileId, onTime])
 
   return (

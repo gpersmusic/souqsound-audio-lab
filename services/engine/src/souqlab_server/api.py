@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 import souqlab_dsp
 from souqlab_dsp import DSP_VERSION, UnsupportedAudioError, correction_chain, masking, probe
 from souqlab_dsp.master import PROFILES, normalize_settings, profile_catalog, settings_hash
+from souqlab_dsp.reference import compare as compare_reference
 from souqlab_dsp.process import ChainError, chain_hash, module_catalog, normalize_chain
 
 from . import db
@@ -115,6 +116,7 @@ def create_project(body: ProjectIn, user: User = Depends(current_user)):
 class UploadIn(BaseModel):
     filename: str = Field(min_length=1, max_length=255)
     size_bytes: int = Field(gt=0)
+    role: str = Field(default="original", pattern="^(original|reference)$")
 
 
 @app.post("/v1/projects/{project_id}/uploads", status_code=201)
@@ -128,13 +130,18 @@ def create_upload(project_id: uuid.UUID, body: UploadIn, user: User = Depends(cu
     if body.size_bytes > settings.max_upload_bytes:
         raise err(413, "too_large", f"Files up to {settings.max_upload_bytes // (1024 ** 2)} MB are supported.")
     file_id = uuid.uuid4()
-    key = f"u/{user.id}/p/{project_id}/originals/{file_id}{ext}"
+    folder = "references" if body.role == "reference" else "originals"
+    key = f"u/{user.id}/p/{project_id}/{folder}/{file_id}{ext}"
     db.execute(
         """insert into audiolab.audio_files
            (id, owner_id, project_id, role, storage_key, original_filename, declared_size_bytes)
-           values (%s, %s, %s, 'original', %s, %s, %s)""",
-        (file_id, user.id, project_id, key, name, body.size_bytes),
+           values (%s, %s, %s, %s, %s, %s, %s)""",
+        (file_id, user.id, project_id, body.role, key, name, body.size_bytes),
     )
+    if body.role == "reference":
+        db.execute(
+            "insert into audiolab.reference_tracks (owner_id, project_id, audio_file_id, title) values (%s, %s, %s, %s)",
+            (user.id, project_id, file_id, PurePosixPath(name).stem[:200]))
     return {"audio_file_id": str(file_id), "upload": storage.presign_put(key, body.size_bytes)}
 
 
@@ -337,6 +344,25 @@ def masking_check(body: MaskingIn, user: User = Depends(current_user)):
     except ValueError as e:
         raise err(422, "incomparable", str(e))
     return {"file_a": str(fa["id"]), "file_b": str(fb["id"]), **out}
+
+
+# ---------------------------------------------------------------- reference
+class ReferenceIn(BaseModel):
+    mix_file_id: uuid.UUID
+    reference_file_id: uuid.UUID
+    match_amount: float = Field(default=0.5, ge=0.0, le=1.0)
+
+
+@app.post("/v1/reference/compare")
+def reference_compare(body: ReferenceIn, user: User = Depends(current_user)):
+    fm, fr = owned_file(user, body.mix_file_id), owned_file(user, body.reference_file_id)
+    rm, rr = _latest_report(user, fm["id"]), _latest_report(user, fr["id"])
+    try:
+        out = compare_reference(rm["report"], rr["report"], match_amount=body.match_amount)
+    except ValueError as e:
+        raise err(422, "incomparable", str(e))
+    return {"mix_file_id": str(fm["id"]), "reference_file_id": str(fr["id"]),
+            "mix_name": fm["original_filename"], "reference_name": fr["original_filename"], **out}
 
 
 # ------------------------------------------------------------------- chains
