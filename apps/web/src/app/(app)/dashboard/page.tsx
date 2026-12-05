@@ -61,7 +61,7 @@ export default async function Dashboard() {
                     <Link href={`/files/${r.audio_file_id}`} className="flex items-center justify-between gap-3 py-3 hover:text-amber">
                       <span className="min-w-0">
                         <span className="block truncate font-medium">{f?.original_filename}</span>
-                        <span className="text-xs text-fg-faint">{fmtDuration(f?.duration_seconds)} · {r.finding_count} findings</span>
+                        <span className="text-xs text-fg-faint">{fmtDuration(f?.duration_seconds)} · {r.finding_count} {r.finding_count === 1 ? "finding" : "findings"}</span>
                       </span>
                       <span className="whitespace-nowrap font-mono text-sm text-amber">{fmt(r.integrated_lufs)} LUFS</span>
                     </Link>
