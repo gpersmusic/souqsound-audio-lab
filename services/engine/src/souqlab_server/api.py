@@ -208,6 +208,29 @@ def stream_url(file_id: uuid.UUID, user: User = Depends(current_user)):
     return {"url": storage.presign_get(f["storage_key"])}
 
 
+@app.get("/v1/audio-files/{file_id}/download")
+def download_url(file_id: uuid.UUID, user: User = Depends(current_user)):
+    """Link to the stored file as it is (an upload, or a render as 32-bit float WAV)."""
+    f = owned_file(user, file_id)
+    if f["status"] != "ready":
+        raise err(409, "not_ready", "The file is not ready.")
+    name = PurePosixPath(f["original_filename"]).name
+    return {"url": storage.presign_get(f["storage_key"], download_name=name), "filename": name,
+            "format": f["format"], "bit_depth": f["bit_depth"], "size_bytes": f["size_bytes"]}
+
+
+class ExportIn(BaseModel):
+    format: str = Field(pattern="^(wav32f|wav24|wav16|flac24|flac16|mp3_320)$")
+
+
+@app.post("/v1/audio-files/{file_id}/exports", status_code=202)
+def export_file(file_id: uuid.UUID, body: ExportIn, user: User = Depends(current_user)):
+    f = owned_file(user, file_id)
+    if f["status"] != "ready":
+        raise err(409, "not_ready", "The file is not ready.")
+    return job_out(_new_job(user, f["id"], "export", {"format": body.format}))
+
+
 @app.get("/v1/audio-files/{file_id}/waveform")
 def waveform(file_id: uuid.UUID, user: User = Depends(current_user)):
     owned_file(user, file_id)
@@ -409,7 +432,7 @@ if isinstance(storage, LocalStorage):
         return {"stored_bytes": total}
 
     @app.get("/v1/storage/{key:path}")
-    def local_get(key: str, exp: int, sig: str):
+    def local_get(key: str, exp: int, sig: str, dl: str | None = None):
         if not storage.verify("GET", key, exp, sig):
             raise err(403, "bad_signature", "Link is invalid or expired.")
         try:
@@ -418,4 +441,6 @@ if isinstance(storage, LocalStorage):
             raise err(404, "not_found", "Not found")
         if not p.is_file():
             raise err(404, "not_found", "Not found")
+        if dl:
+            return FileResponse(p, filename=PurePosixPath(dl).name[:255], content_disposition_type="attachment")
         return FileResponse(p)

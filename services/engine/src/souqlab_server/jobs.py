@@ -23,6 +23,7 @@ TASKS = {
     "analysis": "souqlab_server.worker.run_analysis",
     "preview": "souqlab_server.worker.run_preview",
     "render": "souqlab_server.worker.run_render",
+    "export": "souqlab_server.worker.run_export",
 }
 
 
