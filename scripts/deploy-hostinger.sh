@@ -69,8 +69,8 @@ if [ ! -f .env ]; then
   DB_TEMPLATE="$(grep -E '^DATABASE_URL=' .env.cloud-supabase | cut -d= -f2-)"
 
   echo "Supabase dashboard > Connect > Session pooler shows the host."
-  DB_HOST="$(ask "Pooler host [aws-0-eu-west-3.pooler.supabase.com]: ")"
-  DB_HOST="${DB_HOST:-aws-0-eu-west-3.pooler.supabase.com}"
+  DB_HOST="$(ask "Pooler host [aws-1-eu-west-3.pooler.supabase.com]: ")"
+  DB_HOST="${DB_HOST:-aws-1-eu-west-3.pooler.supabase.com}"
   [[ "$DB_HOST" =~ ^[A-Za-z0-9.-]+\.supabase\.com$ ]] || die "That is not a pooler host (it should end in .supabase.com). Run again and press Enter at that question; the password comes next."
   DB_PASS="$(ask_secret "Supabase database password (hidden): ")"
   [ -n "$DB_PASS" ] || die "The database password is required."
