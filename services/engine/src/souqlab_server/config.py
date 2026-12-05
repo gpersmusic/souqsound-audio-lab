@@ -31,6 +31,11 @@ class Settings:
     max_duration_seconds: float
     cors_origins: list[str] = field(default_factory=list)
     queue_name: str = "analysis"
+    app_url: str = "http://localhost:3000"
+    stripe_secret_key: str | None = None
+    stripe_webhook_secret: str | None = None
+    member_codes: str | None = None  # comma-separated Souqsound member codes
+    billing_enforced: bool = False  # plan limits apply only once this is on
 
 
 @lru_cache
@@ -53,4 +58,9 @@ def get_settings() -> Settings:
         max_upload_bytes=int(_env("MAX_UPLOAD_BYTES", str(1024**3))),
         max_duration_seconds=float(_env("MAX_DURATION_SECONDS", str(30 * 60))),
         cors_origins=[o.strip() for o in (_env("CORS_ORIGINS", "http://localhost:3000") or "").split(",") if o.strip()],
+        app_url=(_env("APP_URL", "") or _env("PUBLIC_API_URL", "http://localhost:3000") or "").rstrip("/"),
+        stripe_secret_key=_env("STRIPE_SECRET_KEY") or None,
+        stripe_webhook_secret=_env("STRIPE_WEBHOOK_SECRET") or None,
+        member_codes=_env("SOUQSOUND_MEMBER_CODES") or None,
+        billing_enforced=(_env("BILLING_ENFORCED", "") or "").lower() in ("1", "true", "yes"),
     )
