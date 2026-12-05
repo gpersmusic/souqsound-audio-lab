@@ -101,6 +101,7 @@ def test_diagnose_suggest_preview_render(make_user, client_as):
     # the render can be downloaded as an attachment, exactly as stored
     dl = c.get(f"/v1/audio-files/{out['render_file_id']}/download").json()
     assert dl["filename"].endswith(".wav") and dl["bit_depth"] == 32
+    assert dl["filename"].startswith("souqsoundlab - ") and "dl=souqsoundlab" in dl["url"]
     got = c.get(path_of(dl["url"]))
     assert got.status_code == 200 and "attachment" in got.headers["content-disposition"]
     y, sr = sf.read(io.BytesIO(got.content))
@@ -176,6 +177,7 @@ def test_export_formats_are_verified_and_downloadable(make_user, client_as, fmt,
     assert row["validated"] is True and row["format"] == ext
     dl = c.get(f"/v1/audio-files/{eid}/download").json()
     assert dl["filename"].endswith(f".{ext}")
+    assert dl["filename"].startswith("souqsoundlab - ") and dl["filename"].count("souqsoundlab") == 1
     got = c.get(path_of(dl["url"]))
     assert got.status_code == 200 and len(got.content) == dl["size_bytes"]
 

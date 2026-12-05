@@ -25,6 +25,7 @@ from . import db
 from .auth import User, current_user
 from .config import get_settings
 from .jobs import enqueue
+from .naming import download_name
 from .storage import LocalStorage, StorageError, make_storage, sha256_of
 
 ALLOWED_EXTENSIONS = {".wav", ".wave", ".aif", ".aiff", ".flac", ".mp3"}
@@ -210,11 +211,13 @@ def stream_url(file_id: uuid.UUID, user: User = Depends(current_user)):
 
 @app.get("/v1/audio-files/{file_id}/download")
 def download_url(file_id: uuid.UUID, user: User = Depends(current_user)):
-    """Link to the stored file as it is (an upload, or a render as 32-bit float WAV)."""
+    """Link to the stored file as it is (an upload, or a render as 32-bit float WAV).
+
+    Renders and exports download as "souqsoundlab - <song file name>"."""
     f = owned_file(user, file_id)
     if f["status"] != "ready":
         raise err(409, "not_ready", "The file is not ready.")
-    name = PurePosixPath(f["original_filename"]).name
+    name = download_name(f["original_filename"], f["role"])
     return {"url": storage.presign_get(f["storage_key"], download_name=name), "filename": name,
             "format": f["format"], "bit_depth": f["bit_depth"], "size_bytes": f["size_bytes"]}
 
