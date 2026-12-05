@@ -85,7 +85,17 @@ export default function MasterPage({ params }: { params: { id: string } }) {
         // the final limiter belongs to mastering, so it is not offered in the chain
         setSpecs(m.modules.filter((x) => x.type !== 'limiter'))
         setProfiles(p)
-        apply(p.builtin.find((x) => x.slug === 'streaming') ?? p.builtin[0])
+        const base = p.builtin.find((x) => x.slug === 'streaming') ?? p.builtin[0]
+        // coming from the Reference Studio: its EQ moves after the streaming chain, its loudness as target
+        const raw = sessionStorage.getItem('souqlab:master-preset')
+        const preset = raw ? JSON.parse(raw) : null
+        if (preset?.fileId === params.id) {
+          sessionStorage.removeItem('souqlab:master-preset')
+          apply({ ...base, slug: undefined, name: preset.name, note: 'From the Reference Studio',
+            target_lufs: Math.min(-5, Math.max(-30, preset.target_lufs)), chain: [...base.chain, ...preset.chain] })
+        } else {
+          apply(base)
+        }
         void loadMasters()
       } catch (e) {
         setError(e instanceof ApiError ? e.message : 'Could not load this file.')
@@ -165,7 +175,7 @@ export default function MasterPage({ params }: { params: { id: string } }) {
       <Card>
         <CardHeader title="1. Start from a profile" hint="starting points, every value can be changed" />
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {[...profiles.mine, ...profiles.builtin].map((p) => (
+          {[...(picked && !picked.slug && !picked.id ? [picked] : []), ...profiles.mine, ...profiles.builtin].map((p) => (
             <div key={key(p)} className={cn('flex flex-col rounded-lg border p-3 text-left',
               picked && key(picked) === key(p) ? 'border-amber bg-amber/10' : 'border-ink-500')}>
               <button onClick={() => apply(p)} className="flex-1 text-left" aria-pressed={!!picked && key(picked) === key(p)}>

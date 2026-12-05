@@ -1,6 +1,6 @@
 'use client'
 import { Pause, Play } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useId } from 'react'
 import { api, ApiError } from '@/lib/api'
 import { cn, fmt, fmtDuration } from '@/lib/utils'
 
@@ -10,13 +10,16 @@ import { cn, fmt, fmtDuration } from '@/lib/utils'
  * louder version is turned down by the measured integrated-loudness difference
  * so you compare tone and dynamics, not level.
  */
-export function CompareView({ originalId, processedId, originalLufs, processedLufs }: {
+export function CompareView({ originalId, processedId, originalLufs, processedLufs, labels = ['original', 'corrected'] }: {
   originalId: string
   processedId: string
   originalLufs: number | null
   processedLufs: number | null
+  /** names shown for [originalId, processedId] */
+  labels?: [string, string]
 }) {
   const a = useRef<HTMLAudioElement>(null)
+  const groupId = useId()
   const b = useRef<HTMLAudioElement>(null)
   const [urls, setUrls] = useState<[string, string] | null>(null)
   const [bypass, setBypass] = useState(false)
@@ -77,8 +80,8 @@ export function CompareView({ originalId, processedId, originalLufs, processedLu
   if (!urls) return <p className="text-sm text-fg-muted">Loading audio…</p>
   return (
     <div className="flex flex-col gap-3">
-      <audio ref={a} src={urls[0]} preload="auto" />
-      <audio ref={b} src={urls[1]} preload="auto"
+      <audio ref={a} data-audio-group={groupId} src={urls[0]} preload="auto" />
+      <audio ref={b} data-audio-group={groupId} src={urls[1]} preload="auto"
         onLoadedMetadata={(e) => setDur(e.currentTarget.duration)}
         onTimeUpdate={(e) => {
           const ct = e.currentTarget.currentTime
@@ -92,7 +95,7 @@ export function CompareView({ originalId, processedId, originalLufs, processedLu
         <button onClick={() => setBypass((v) => !v)} aria-pressed={bypass}
           className={cn('min-h-[40px] rounded-lg border px-4 text-sm font-semibold',
             bypass ? 'border-amber bg-amber/15 text-amber' : 'border-ink-500 hover:bg-ink-700')}>
-          Bypass {bypass ? 'ON · original' : 'OFF · corrected'}
+          Bypass {bypass ? `ON · ${labels[0]}` : `OFF · ${labels[1]}`}
         </button>
         <label className="flex items-center gap-2 text-sm text-fg-muted">
           <input type="checkbox" className="accent-amber" checked={matched} disabled={diff === null}
@@ -112,7 +115,7 @@ export function CompareView({ originalId, processedId, originalLufs, processedLu
         <div className={cn('h-full', bypass ? 'bg-fg-muted' : 'bg-amber')} style={{ width: `${dur ? (t / dur) * 100 : 0}%` }} />
       </div>
       <p className="text-xs text-fg-faint">
-        Original {fmt(originalLufs)} LUFS · corrected {fmt(processedLufs)} LUFS (whole track, measured).
+        {labels[0][0].toUpperCase() + labels[0].slice(1)} {fmt(originalLufs)} LUFS · {labels[1]} {fmt(processedLufs)} LUFS (whole track, measured).
       </p>
     </div>
   )

@@ -8,7 +8,11 @@ const ACCEPT = '.wav,.wave,.aif,.aiff,.flac,.mp3'
 
 type Item = { name: string; phase: 'uploading' | 'validating' | 'queued' | 'error'; progress: number; error?: string }
 
-export function Uploader({ projectId, onUploaded }: { projectId: string; onUploaded: () => void }) {
+export function Uploader({ projectId, onUploaded, role = 'original' }: {
+  projectId: string
+  onUploaded: () => void
+  role?: 'original' | 'reference'
+}) {
   const input = useRef<HTMLInputElement>(null)
   const [items, setItems] = useState<Item[]>([])
   const [drag, setDrag] = useState(false)
@@ -20,7 +24,7 @@ export function Uploader({ projectId, onUploaded }: { projectId: string; onUploa
     try {
       const created = await api<{ audio_file_id: string; upload: { url: string; headers: Record<string, string> } }>(
         `/v1/projects/${projectId}/uploads`,
-        { method: 'POST', body: JSON.stringify({ filename: file.name, size_bytes: file.size }) },
+        { method: 'POST', body: JSON.stringify({ filename: file.name, size_bytes: file.size, role }) },
       )
       await putWithProgress(created.upload.url, file, created.upload.headers, (p) => update(i, { progress: p }))
       update(i, { phase: 'validating', progress: 1 })
@@ -50,11 +54,13 @@ export function Uploader({ projectId, onUploaded }: { projectId: string; onUploa
       onDrop={(e) => { e.preventDefault(); setDrag(false); start(e.dataTransfer.files) }}
       className={`card flex flex-col gap-3 border-dashed p-6 ${drag ? 'border-amber bg-amber-deep' : 'border-ink-500'}`}
     >
-      <div className="label">Upload a mix</div>
+      <div className="label">{role === 'reference' ? 'Upload a reference track' : 'Upload a mix'}</div>
       <div className="text-[15px]">Drop a WAV, AIFF, FLAC or MP3 here</div>
       <p className="text-sm text-fg-muted">
-        Mono or stereo, up to 30 minutes. The format is checked from the file&apos;s content. Your original is stored untouched;
-        every correction will be a new file.
+        {role === 'reference'
+          ? 'A finished, commercially released song in the style you are aiming for. Use a WAV or FLAC when you can: MP3 and AAC cut the top octave.'
+          : <>Mono or stereo, up to 30 minutes. The format is checked from the file&apos;s content. Your original is stored untouched;
+        every correction will be a new file.</>}
       </p>
       <div>
         <button type="button" onClick={() => input.current?.click()}

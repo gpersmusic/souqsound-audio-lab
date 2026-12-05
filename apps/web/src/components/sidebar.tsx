@@ -10,7 +10,7 @@ export const NAV = [
   { href: '/mix-doctor', label: 'Mix Doctor' },
   { href: '/ai-correction', label: 'AI Correction' },
   { href: '/mastering', label: 'Mastering Studio' },
-  { href: '/reference', label: 'Reference Studio', phase: 4 },
+  { href: '/reference', label: 'Reference Studio' },
   { href: '/room', label: 'Room Calibration', phase: 5 },
   { href: '/export', label: 'Export Center' },
   { href: '/settings', label: 'Settings' },

@@ -1,6 +1,6 @@
 'use client'
 import { Pause, Play } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useId } from 'react'
 import type { PreviewResult } from '@/lib/types'
 import { cn, fmt } from '@/lib/utils'
 
@@ -9,6 +9,7 @@ import { cn, fmt } from '@/lib/utils'
  * difference so the comparison is about tone, not level. */
 export function ABPlayer({ preview }: { preview: PreviewResult }) {
   const a = useRef<HTMLAudioElement>(null)
+  const groupId = useId()
   const b = useRef<HTMLAudioElement>(null)
   const [side, setSide] = useState<'A' | 'B'>('B')
   const [playing, setPlaying] = useState(false)
@@ -40,14 +41,14 @@ export function ABPlayer({ preview }: { preview: PreviewResult }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <audio ref={a} src={preview.original_url} preload="auto" crossOrigin="anonymous"
+      <audio ref={a} data-audio-group={groupId} src={preview.original_url} preload="auto" crossOrigin="anonymous"
         onTimeUpdate={(e) => {
           const ct = e.currentTarget.currentTime
           setT(ct)
           if (b.current && Math.abs(b.current.currentTime - ct) > 0.05) b.current.currentTime = ct
         }}
         onEnded={() => setPlaying(false)} />
-      <audio ref={b} src={preview.processed_url} preload="auto" crossOrigin="anonymous" />
+      <audio ref={b} data-audio-group={groupId} src={preview.processed_url} preload="auto" crossOrigin="anonymous" />
       <div className="flex flex-wrap items-center gap-3">
         <button onClick={toggle} aria-label={playing ? 'Pause' : 'Play'}
           className="flex h-11 w-11 items-center justify-center rounded-full bg-amber text-ink">{playing ? <Pause size={18} /> : <Play size={18} />}</button>
