@@ -30,6 +30,9 @@ PLANS: dict[str, dict] = {
                  "export_formats": None, "download_processed": True, "storage_gb": 10},
     "studio": {"name": "Studio", "month": 1900, "year": 19000, "processing": 100, "exports": None,
                "export_formats": None, "download_processed": True, "storage_gb": 50},
+    # the platform owner: every right, no limit, never billed. Set by hand in the database, never sold.
+    "owner": {"name": "Propriétaire", "month": 0, "year": 0, "processing": None, "exports": None,
+              "export_formats": None, "download_processed": True, "storage_gb": None, "hidden": True},
 }
 PAID = ("member", "standard", "studio")
 ACTIVE_STATUSES = ("active", "trialing", "past_due")  # past_due keeps access while Stripe retries the card
@@ -50,7 +53,7 @@ def public_plans() -> list[dict]:
              "processing_per_month": v["processing"], "exports_per_month": v["exports"],
              "export_formats": v["export_formats"], "download_processed": v["download_processed"],
              "storage_gb": v["storage_gb"], "requires_member_code": bool(v.get("requires_code"))}
-            for k, v in PLANS.items()]
+            for k, v in PLANS.items() if not v.get("hidden")]
 
 
 def member_code_ok(code: str | None) -> bool:
@@ -87,9 +90,9 @@ def check(user_id, action: str, export_format: str | None = None) -> None:
     Does nothing while billing is not enforced (BILLING_ENFORCED unset)."""
     if not get_settings().billing_enforced:
         return
-    plan = PLANS[user_plan(user_id)["plan"]]
+    plan = PLANS.get(user_plan(user_id)["plan"], PLANS["free"])
     if action == "process":
-        if usage(user_id)["processing"] >= plan["processing"]:
+        if plan["processing"] is not None and usage(user_id)["processing"] >= plan["processing"]:
             raise BillingError(402, "limit_reached",
                                f"Your plan includes {plan['processing']} masters or renders a month and they are used. "
                                "Upgrade to continue this month.")
@@ -133,6 +136,8 @@ def checkout(user, plan: str, interval: str, member_code: str | None) -> str:
     if PLANS[plan].get("requires_code") and not member_code_ok(member_code):
         raise BillingError(403, "member_code", "Ce code membre Souqsound n’est pas valide.")
     current = user_plan(user.id)
+    if current["plan"] == "owner":
+        raise BillingError(409, "owner_account", "Ce compte propriétaire a déjà tous les droits, sans abonnement.")
     if current["plan"] in PAID and current["status"] in ACTIVE_STATUSES:
         raise BillingError(409, "already_subscribed", "Tu as déjà un abonnement : modifie-le depuis les Réglages.")
     s = get_settings()
@@ -199,6 +204,8 @@ def _apply_subscription(sub: dict) -> str | None:
     user_id = (row or {}).get("id") or meta.get("user_id")
     if not user_id:
         return None
+    if user_plan(user_id)["plan"] == "owner":  # the owner's rights never depend on a subscription
+        return str(user_id)
     status = sub.get("status")
     plan = meta.get("plan") if meta.get("plan") in PAID else None
     interval = meta.get("interval") if meta.get("interval") in ("month", "year") else None
