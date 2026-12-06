@@ -91,14 +91,14 @@ export function CompareView({ originalId, processedId, originalLufs, processedLu
         onEnded={() => setPlaying(false)} />
       <div className="flex flex-wrap items-center gap-3">
         <button onClick={toggle} aria-label={playing ? 'Pause' : 'Play'}
-          className="flex h-11 w-11 items-center justify-center rounded-full bg-amber text-ink">{playing ? <Pause size={18} /> : <Play size={18} />}</button>
+          className="flex h-11 w-11 items-center justify-center rounded-full bg-brand text-ink">{playing ? <Pause size={18} /> : <Play size={18} />}</button>
         <button onClick={() => setBypass((v) => !v)} aria-pressed={bypass}
           className={cn('min-h-[40px] rounded-lg border px-4 text-sm font-semibold',
-            bypass ? 'border-amber bg-amber/15 text-amber' : 'border-ink-500 hover:bg-ink-700')}>
+            bypass ? 'border-brand bg-brand/15 text-brand' : 'border-ink-500 hover:bg-ink-700')}>
           Bypass {bypass ? `ON · ${labels[0]}` : `OFF · ${labels[1]}`}
         </button>
         <label className="flex items-center gap-2 text-sm text-fg-muted">
-          <input type="checkbox" className="accent-amber" checked={matched} disabled={diff === null}
+          <input type="checkbox" className="accent-brand" checked={matched} disabled={diff === null}
             onChange={(e) => setMatched(e.target.checked)} />
           Loudness-matched {diff !== null && <span className="font-mono text-xs">({fmt(Math.abs(diff), 2)} LU)</span>}
         </label>
@@ -112,7 +112,7 @@ export function CompareView({ originalId, processedId, originalLufs, processedLu
           if (e.key === 'ArrowLeft') seek(Math.max(0, (t - 5) / (dur || 1)))
           if (e.key === ' ') { e.preventDefault(); toggle() }
         }}>
-        <div className={cn('h-full', bypass ? 'bg-fg-muted' : 'bg-amber')} style={{ width: `${dur ? (t / dur) * 100 : 0}%` }} />
+        <div className={cn('h-full', bypass ? 'bg-fg-muted' : 'bg-brand')} style={{ width: `${dur ? (t / dur) * 100 : 0}%` }} />
       </div>
       <p className="text-xs text-fg-faint">
         {labels[0][0].toUpperCase() + labels[0].slice(1)} {fmt(originalLufs)} LUFS · {labels[1]} {fmt(processedLufs)} LUFS (whole track, measured).

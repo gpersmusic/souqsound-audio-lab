@@ -151,7 +151,7 @@ export default function CorrectPage({ params }: { params: { id: string } }) {
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <Link href={`/files/${file.id}`} className="label hover:text-amber">← {file.original_filename}</Link>
+        <Link href={`/files/${file.id}`} className="label hover:text-brand">← {file.original_filename}</Link>
         <h1 className="mt-1 font-display text-3xl font-semibold">Correct this mix</h1>
         <p className="mt-1 max-w-3xl text-sm text-fg-muted">
           Corrections are worked out from the measurements below by fixed rules, then applied by the processing engine.
@@ -221,9 +221,9 @@ function RenderSummary({ r, sourceId }: { r: RenderResult; sourceId: string }) {
   return (
     <div className="mt-5 flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-3">
-        <span className="text-sm font-semibold text-amber">Render validated</span>
+        <span className="text-sm font-semibold text-brand">Render validated</span>
         <DownloadButton fileId={r.render_file_id} primary label="Download WAV (32-bit float)" />
-        <Link href={`/files/${r.render_file_id}`} className="text-sm underline hover:text-amber">Open the processed file</Link>
+        <Link href={`/files/${r.render_file_id}`} className="text-sm underline hover:text-brand">Open the processed file</Link>
       </div>
       <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div>
@@ -239,7 +239,7 @@ function RenderSummary({ r, sourceId }: { r: RenderResult; sourceId: string }) {
       <ul className="grid gap-1 text-sm sm:grid-cols-2">
         {checks.map(([k, ok]) => <li key={k} className={ok ? 'text-fg-muted' : 'text-red-300'}>{ok ? '✓' : '✗'} {k}</li>)}
       </ul>
-      {r.warnings.map((w, i) => <p key={i} className="text-sm text-amber">{w}</p>)}
+      {r.warnings.map((w, i) => <p key={i} className="text-sm text-brand">{w}</p>)}
       {r.comparison && (
         <div className="grid gap-5 lg:grid-cols-2">
           <div>
@@ -263,7 +263,7 @@ function RenderSummary({ r, sourceId }: { r: RenderResult; sourceId: string }) {
                   <span className="font-mono text-xs">{fmt(i.before, 2)} → {i.after === null ? 'below threshold' : fmt(i.after, 2)} {i.after === null ? '' : i.unit}</span>
                 </li>
               ))}
-              {r.comparison.new_issues.map((i, k) => <li key={`n${k}`} className="text-amber">New: {i.title}</li>)}
+              {r.comparison.new_issues.map((i, k) => <li key={`n${k}`} className="text-brand">New: {i.title}</li>)}
             </ul>
           </div>
         </div>

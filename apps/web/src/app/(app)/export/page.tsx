@@ -59,19 +59,19 @@ export default function ExportCenter() {
       <Card>
         <CardHeader title="Masters and corrected renders" hint={sources ? `${sources.length}` : undefined} />
         {!sources ? <p className="text-sm text-fg-muted">Loading…</p> : sources.length === 0 ? (
-          <p className="text-sm text-fg-muted">Nothing to export yet. Master a track in the <Link href="/mastering" className="text-amber underline">Mastering Studio</Link> or render a correction first.</p>
+          <p className="text-sm text-fg-muted">Nothing to export yet. Master a track in the <Link href="/mastering" className="text-brand underline">Mastering Studio</Link> or render a correction first.</p>
         ) : (
           <ul className="divide-y divide-ink-600">
             {sources.map((f) => (
               <li key={f.id} className="py-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <Link href={`/files/${f.id}`} className="block truncate font-medium hover:text-amber">{f.original_filename}</Link>
+                    <Link href={`/files/${f.id}`} className="block truncate font-medium hover:text-brand">{f.original_filename}</Link>
                     <div className="text-xs text-fg-faint">{f.projects?.name ?? 'Project'} · {f.role === 'master' ? 'master' : 'corrected render'} · {new Date(f.created_at).toLocaleString()}</div>
                   </div>
                   <button onClick={() => setOpen(open === f.id ? null : f.id)} aria-expanded={open === f.id}
                     className={cn('min-h-[40px] rounded-lg border px-4 text-sm font-semibold',
-                      open === f.id ? 'border-amber text-amber' : 'border-ink-500 hover:bg-ink-700')}>
+                      open === f.id ? 'border-brand text-brand' : 'border-ink-500 hover:bg-ink-700')}>
                     {open === f.id ? 'Close' : 'Export'}
                   </button>
                 </div>

@@ -97,22 +97,22 @@ export default function FilePage({ params }: { params: { id: string } }) {
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <Link href={`/projects/${file.project_id}`} className="label hover:text-amber">← Project</Link>
+          <Link href={`/projects/${file.project_id}`} className="label hover:text-brand">← Project</Link>
           <h1 className="mt-1 truncate font-display text-3xl font-semibold">{file.original_filename}</h1>
           <div className="mt-1 font-mono text-xs text-fg-faint">
             {file.format?.toUpperCase()} · {file.codec} · {file.bit_depth ? `${file.bit_depth}-bit · ` : ''}{(file.sample_rate ?? 0) / 1000} kHz ·{' '}
             {file.channels === 1 ? 'mono' : 'stereo'} · {fmtDuration(file.duration_seconds)} ·{' '}
             {file.role === 'render' ? 'processed render' : file.role === 'master' ? 'master' : file.role === 'export' ? 'export' : 'original, read-only'}
           </div>
-          {parent && <div className="mt-1 text-sm text-fg-muted">Rendered from <Link className="text-amber hover:underline" href={`/files/${parent.id}`}>{parent.original_filename}</Link></div>}
+          {parent && <div className="mt-1 text-sm text-fg-muted">Rendered from <Link className="text-brand hover:underline" href={`/files/${parent.id}`}>{parent.original_filename}</Link></div>}
         </div>
         <div className="flex flex-wrap items-start gap-2">
           <DownloadButton fileId={file.id} primary={file.role === 'render' || file.role === 'master'}
             label={file.role === 'render' || file.role === 'master' ? 'Download WAV (32-bit float)' : 'Download'} />
           {file.role !== 'export' && (
-            <Link href={`/files/${file.id}/master`} className="inline-flex min-h-[40px] items-center rounded-lg border border-amber px-4 text-sm font-semibold text-amber hover:bg-amber/10">Master this</Link>
+            <Link href={`/files/${file.id}/master`} className="inline-flex min-h-[40px] items-center rounded-lg border border-brand px-4 text-sm font-semibold text-brand hover:bg-brand/10">Master this</Link>
           )}
-          {row?.diagnosis && <Link href={`/files/${file.id}/correct`} className="inline-flex min-h-[40px] items-center rounded-lg bg-amber px-4 text-sm font-semibold text-ink hover:bg-[#FFC35C]">Correct this mix</Link>}
+          {row?.diagnosis && <Link href={`/files/${file.id}/correct`} className="inline-flex min-h-[40px] items-center rounded-lg bg-brand px-4 text-sm font-semibold text-ink hover:bg-[#6BE8B1]">Correct this mix</Link>}
           {row && <button onClick={downloadJson} className="min-h-[40px] rounded-lg border border-ink-500 px-4 text-sm hover:bg-ink-700">Download report (JSON)</button>}
         </div>
       </div>
@@ -172,7 +172,7 @@ export default function FilePage({ params }: { params: { id: string } }) {
               <ul className="divide-y divide-ink-600">
                 {renders.map((x) => (
                   <li key={x.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-                    <Link href={`/files/${x.id}`} className="truncate hover:text-amber">{x.original_filename}</Link>
+                    <Link href={`/files/${x.id}`} className="truncate hover:text-brand">{x.original_filename}</Link>
                     <span className="flex items-center gap-3">
                       <span className="font-mono text-xs text-fg-faint">{new Date(x.created_at).toLocaleString()}</span>
                       <DownloadButton fileId={x.id} label="Download" />

@@ -27,7 +27,7 @@ type Comparison = {
   match_amount: number; method: string
 }
 
-const AXIS = { stroke: '#3A3A40', tick: { fill: '#8E8E96', fontSize: 11 } }
+const AXIS = { stroke: '#2E4038', tick: { fill: '#8E8E96', fontSize: 11 } }
 const TICKS = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]
 const hz = (f: number) => (f >= 1000 ? `${f / 1000}k` : `${f}`)
 const MASTERABLE = ['original', 'render', 'master']
@@ -163,14 +163,14 @@ function Result({ cmp, amount, amountId, onAmount, onMaster }: {
           <div>
             <ResponsiveContainer width="100%" height={240}>
               <ComposedChart data={rows} margin={{ top: 8, right: 12, bottom: 0, left: -12 }}>
-                <CartesianGrid stroke="#222226" />
+                <CartesianGrid stroke="#18241F" />
                 <XAxis dataKey="f" type="number" scale="log" domain={[20, 20000]} ticks={TICKS} tickFormatter={hz} allowDataOverflow {...AXIS} />
                 <YAxis domain={[-9, 9]} allowDataOverflow {...AXIS} />
-                <ReferenceArea y1={-1.5} y2={1.5} fill="#F5A524" fillOpacity={0.06} />
+                <ReferenceArea y1={-1.5} y2={1.5} fill="#3DDC97" fillOpacity={0.06} />
                 <ReferenceLine y={0} stroke="#5A5A62" />
-                <Tooltip contentStyle={{ background: '#141416', border: '1px solid #3A3A40', borderRadius: 8, fontSize: 12 }}
+                <Tooltip contentStyle={{ background: '#0E1713', border: '1px solid #2E4038', borderRadius: 8, fontSize: 12 }}
                   labelFormatter={(v) => `${hz(Math.round(Number(v)))} Hz`} formatter={(v: number) => [`${fmt(v, 1, true)} dB`, 'Your mix vs reference']} />
-                <Line dataKey="d" stroke="#F5A524" dot={false} strokeWidth={2} isAnimationActive={false} connectNulls={false} />
+                <Line dataKey="d" stroke="#3DDC97" dot={false} strokeWidth={2} isAnimationActive={false} connectNulls={false} />
               </ComposedChart>
             </ResponsiveContainer>
             <p className="mt-1 text-xs text-fg-faint">Above 0: your mix has more energy there than the reference. The shaded band (±1.5 dB) counts as close.</p>
@@ -183,7 +183,7 @@ function Result({ cmp, amount, amountId, onAmount, onMaster }: {
                   <span className="text-xs text-fg-faint">{hz(r.range_hz[0])}–{hz(r.range_hz[1])} Hz</span>
                 </span>
                 {r.measured ? (
-                  <span className={cn('text-right font-mono text-xs', r.noticeable ? 'text-amber' : 'text-fg-muted')}>
+                  <span className={cn('text-right font-mono text-xs', r.noticeable ? 'text-brand' : 'text-fg-muted')}>
                     {fmt(r.difference_db, 1, true)} dB · {r.verdict}
                     {r.width && Math.abs(r.width.difference_db) >= 3 && <span className="block text-fg-faint">{r.width.difference_db > 0 ? 'wider' : 'narrower'} by {fmt(Math.abs(r.width.difference_db), 1)} dB of side</span>}
                   </span>
@@ -192,7 +192,7 @@ function Result({ cmp, amount, amountId, onAmount, onMaster }: {
             ))}
           </ul>
         </div>
-        {cmp.notes.map((n, i) => <p key={i} className="mt-3 text-sm text-amber">{n}</p>)}
+        {cmp.notes.map((n, i) => <p key={i} className="mt-3 text-sm text-brand">{n}</p>)}
       </Card>
 
       <div className="grid gap-5 lg:grid-cols-3">
@@ -224,7 +224,7 @@ function Result({ cmp, amount, amountId, onAmount, onMaster }: {
           <div className="flex flex-col gap-3 text-sm">
             <div className="grid grid-cols-[130px_minmax(0,1fr)_48px] items-center gap-3">
               <label htmlFor={amountId} className="text-fg-muted">How far</label>
-              <input id={amountId} type="range" min={0.25} max={1} step={0.25} value={amount} className="accent-amber"
+              <input id={amountId} type="range" min={0.25} max={1} step={0.25} value={amount} className="accent-brand"
                 onChange={(e) => onAmount(Number(e.target.value))} />
               <span className="font-mono text-xs">{Math.round(amount * 100)}%</span>
             </div>
@@ -244,7 +244,7 @@ function Result({ cmp, amount, amountId, onAmount, onMaster }: {
               <Button onClick={onMaster}>Master toward this reference</Button>
               <span className="text-xs text-fg-muted">Opens the Mastering Studio with these EQ moves and a {fmt(cmp.suggested_target_lufs, 1)} LUFS target.</span>
             </div>
-            <Link href={`/files/${cmp.mix_file_id}`} className="text-xs underline hover:text-amber">Open your mix</Link>
+            <Link href={`/files/${cmp.mix_file_id}`} className="text-xs underline hover:text-brand">Open your mix</Link>
           </div>
         </Card>
       </div>

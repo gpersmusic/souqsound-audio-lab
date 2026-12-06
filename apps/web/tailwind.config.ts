@@ -6,13 +6,16 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        ink: { DEFAULT: '#0B0B0C', 900: '#0B0B0C', 800: '#141416', 700: '#1C1C1F', 600: '#26262A', 500: '#3A3A40' },
-        amber: { DEFAULT: '#F5A524', soft: '#F3D9A4', deep: '#1A150B' },
-        fg: { DEFAULT: '#EDEDED', muted: '#A8A8B0', faint: '#8E8E96' },
+        // deep emerald night: surfaces carry a trace of green so the brand glow sits in them naturally
+        ink: { DEFAULT: '#07100C', 900: '#07100C', 800: '#0E1713', 700: '#14201B', 600: '#1D2B25', 500: '#2E4038' },
+        brand: { DEFAULT: '#3DDC97', soft: '#BDF2D8', deep: '#0C2A1F', glow: '#0F7A52' },
+        warn: { DEFAULT: '#F2B84B' },
+        fg: { DEFAULT: '#ECF2EE', muted: '#A3B3AA', faint: '#84958C' },
       },
       fontFamily: {
         sans: ['var(--font-inter)', 'system-ui', 'sans-serif'],
         display: ['var(--font-grotesk)', 'var(--font-inter)', 'sans-serif'],
+        serif: ['var(--font-serif)', 'Georgia', 'serif'],
         mono: ['var(--font-mono)', 'ui-monospace', 'monospace'],
       },
     },

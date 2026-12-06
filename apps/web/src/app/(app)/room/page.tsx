@@ -29,9 +29,9 @@ type Profile = Summary & {
 type PendingJob = Job & { name: string | null }
 
 const CH: Record<string, { label: string; color: string }> = {
-  L: { label: 'Left', color: '#F5A524' },
+  L: { label: 'Left', color: '#3DDC97' },
   R: { label: 'Right', color: '#7FB2FF' },
-  M: { label: 'Measured', color: '#F5A524' },
+  M: { label: 'Measured', color: '#3DDC97' },
 }
 const WARN: Record<string, string> = {
   clipping: 'The recording clipped. Lower the speaker or microphone input level and measure again.',
@@ -89,7 +89,7 @@ export default function RoomPage() {
             <li>Export the recording as WAV or FLAC, from the start of the playback to its end, and upload it here.</li>
           </ol>
           <a href={`${API}/v1/room/sweep.wav`} download
-            className="mt-4 inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-amber px-4 text-sm font-semibold text-ink hover:bg-[#FFC35C]">
+            className="mt-4 inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-brand px-4 text-sm font-semibold text-ink hover:bg-[#6BE8B1]">
             <Download size={16} />Download the sweep (WAV, 25 s)
           </a>
           <p className="mt-3 text-xs text-fg-faint">Already measured with REW? Export the impulse response as WAV and upload it instead.</p>
@@ -114,7 +114,7 @@ export default function RoomPage() {
           {profiles.map((p) => (
             <button key={p.id} onClick={() => setSelected(p.id)} aria-pressed={selected === p.id}
               className={cn('min-h-[36px] rounded-lg border px-3 text-sm',
-                selected === p.id ? 'border-amber bg-amber-deep text-amber' : 'border-ink-500 text-fg-muted hover:text-fg')}>
+                selected === p.id ? 'border-brand bg-brand-deep text-brand' : 'border-ink-500 text-fg-muted hover:text-fg')}>
               {p.name}
             </button>
           ))}
@@ -162,7 +162,7 @@ function ProfileView({ id, onDeleted }: { id: string; onDeleted: () => void }) {
   return (
     <div className="flex flex-col gap-4">
       {r.warnings.filter((w) => WARN[w]).map((w) => (
-        <Card key={w} role="alert" className="border-amber text-sm text-amber">{WARN[w]}</Card>
+        <Card key={w} role="alert" className="border-warn text-sm text-warn">{WARN[w]}</Card>
       ))}
 
       <Card>
@@ -227,7 +227,7 @@ function ProfileView({ id, onDeleted }: { id: string; onDeleted: () => void }) {
               {names.length > 1 && <div className="label mb-1">{CH[c].label}</div>}
               <ul className="flex flex-col gap-1 text-sm">
                 {r.channels[c].resonances.map((x, i) => (
-                  <li key={`r${i}`}><span className="font-mono">{fmt(x.freq_hz, 0)} Hz</span> <span className="text-amber">+{fmt(x.level_db, 1)} dB</span> <span className="text-fg-faint">resonance, Q {fmt(x.q, 1)}</span></li>
+                  <li key={`r${i}`}><span className="font-mono">{fmt(x.freq_hz, 0)} Hz</span> <span className="text-brand">+{fmt(x.level_db, 1)} dB</span> <span className="text-fg-faint">resonance, Q {fmt(x.q, 1)}</span></li>
                 ))}
                 {r.channels[c].dips.map((x, i) => (
                   <li key={`d${i}`}><span className="font-mono">{fmt(x.freq_hz, 0)} Hz</span> <span className="text-[#7FB2FF]">{fmt(x.level_db, 1)} dB</span> <span className="text-fg-faint">dip</span></li>
@@ -264,13 +264,13 @@ function ResponseChart({ profile }: { profile: Profile }) {
   return (
     <ResponsiveContainer width="100%" height={300}>
       <LineChart data={rows} margin={{ top: 8, right: 12, bottom: 0, left: -12 }}>
-        <CartesianGrid stroke="#222226" />
-        <ReferenceArea x1={r.band_hz[0]} x2={r.band_hz[1]} fill="#F5A524" fillOpacity={0.06} />
+        <CartesianGrid stroke="#18241F" />
+        <ReferenceArea x1={r.band_hz[0]} x2={r.band_hz[1]} fill="#3DDC97" fillOpacity={0.06} />
         <XAxis dataKey="f" type="number" scale="log" domain={[20, 20000]} ticks={FREQ_TICKS} tickFormatter={hz} allowDataOverflow
-          stroke="#3A3A40" tick={{ fill: '#8E8E96', fontSize: 11 }} />
-        <YAxis domain={[-24, 18]} ticks={[-24, -18, -12, -6, 0, 6, 12, 18]} allowDataOverflow stroke="#3A3A40" tick={{ fill: '#8E8E96', fontSize: 11 }} />
+          stroke="#2E4038" tick={{ fill: '#8E8E96', fontSize: 11 }} />
+        <YAxis domain={[-24, 18]} ticks={[-24, -18, -12, -6, 0, 6, 12, 18]} allowDataOverflow stroke="#2E4038" tick={{ fill: '#8E8E96', fontSize: 11 }} />
         <ReferenceLine y={0} stroke="#5A5A62" />
-        <Tooltip contentStyle={{ background: '#141416', border: '1px solid #3A3A40', borderRadius: 8, fontSize: 12 }}
+        <Tooltip contentStyle={{ background: '#0E1713', border: '1px solid #2E4038', borderRadius: 8, fontSize: 12 }}
           labelFormatter={(v) => `${fmt(Number(v), 0)} Hz`} formatter={(v: number) => `${fmt(v, 1)} dB`} />
         <Legend wrapperStyle={{ fontSize: 12, color: '#A8A8B0' }} />
         {names.map((c) => (
@@ -288,7 +288,7 @@ function ResponseChart({ profile }: { profile: Profile }) {
 function DecayTable({ channels }: { channels: Record<string, Channel> }) {
   const names = Object.keys(channels)
   const bands = Object.keys(channels[names[0]].decay_s)
-  const tone = (v: number | null) => (v === null ? 'text-fg-faint' : v > 0.6 ? 'text-red-300' : v > 0.4 ? 'text-amber' : 'text-fg')
+  const tone = (v: number | null) => (v === null ? 'text-fg-faint' : v > 0.6 ? 'text-red-300' : v > 0.4 ? 'text-warn' : 'text-fg')
   return (
     <>
       <table className="w-full text-sm">
@@ -306,7 +306,7 @@ function DecayTable({ channels }: { channels: Record<string, Channel> }) {
         </tbody>
       </table>
       <p className="mt-2 text-xs text-fg-faint">
-        A small control room sounds even around 0.2 to 0.4 s. Above 0.4 s (amber) the sound lingers; above 0.6 s (red),
+        A small control room sounds even around 0.2 to 0.4 s. Above 0.4 s (yellow) the sound lingers; above 0.6 s (red),
         add absorption, and bass traps for the low octaves. Values at 63 and 125 Hz scatter more from one measurement to the next.
         — means the decay could not be read above the noise.
       </p>

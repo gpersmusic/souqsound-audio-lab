@@ -4,7 +4,7 @@ import type { Recommendation, Severity } from '@/lib/types'
 import { cn, fmt } from '@/lib/utils'
 
 const SEV: Record<Severity, string> = {
-  high: 'bg-amber text-ink', medium: 'bg-[#E0B96A] text-ink', low: 'bg-ink-500 text-fg', info: 'bg-ink-600 text-fg-muted',
+  high: 'bg-warn text-ink', medium: 'bg-[#E0B96A] text-ink', low: 'bg-ink-500 text-fg', info: 'bg-ink-600 text-fg-muted',
 }
 
 const MODULE_NAMES: Record<string, string> = {
@@ -50,7 +50,7 @@ export function RecommendationList({
           <li key={r.id} className={cn('flex gap-3 py-3', dismissed && 'opacity-50')}>
             {onToggle && (
               <input type="checkbox" aria-label={`Use the correction for ${r.details?.title ?? r.issue_type}`}
-                className="mt-1 h-4 w-4 accent-amber" disabled={!r.suggested_correction || dismissed}
+                className="mt-1 h-4 w-4 accent-brand" disabled={!r.suggested_correction || dismissed}
                 checked={!!selected?.has(r.id)} onChange={() => onToggle(r.id)} />
             )}
             <span className={cn('h-fit rounded px-2 py-0.5 text-[11px] font-semibold capitalize', SEV[r.severity])}>{r.severity}</span>
@@ -58,14 +58,14 @@ export function RecommendationList({
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div className="text-sm font-semibold">{r.details?.title ?? r.issue_type}</div>
                 {onStatus && (
-                  <button className="text-xs text-fg-faint hover:text-amber" onClick={() => void setStatus(r.id, dismissed ? 'open' : 'dismissed')}>
+                  <button className="text-xs text-fg-faint hover:text-brand" onClick={() => void setStatus(r.id, dismissed ? 'open' : 'dismissed')}>
                     {dismissed ? 'Restore' : 'Dismiss'}
                   </button>
                 )}
               </div>
               <p className="mt-1 text-sm leading-relaxed text-fg-muted">{r.explanation}</p>
               {r.recommendation && <p className="mt-1 text-sm leading-relaxed">{r.recommendation}</p>}
-              <div className="mt-1.5 font-mono text-xs text-amber-soft">
+              <div className="mt-1.5 font-mono text-xs text-brand-soft">
                 {r.measured_value !== null && <>measured {fmt(r.measured_value, 2)} {r.unit}</>}
                 {r.threshold_value !== null && <> · threshold {fmt(r.threshold_value, 1)} {r.unit}</>}
               </div>

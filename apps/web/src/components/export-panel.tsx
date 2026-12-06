@@ -74,10 +74,10 @@ export function ExportPanel({ fileId }: { fileId: string }) {
       {error && <p className="text-sm text-red-300">{error}</p>}
       {done && (
         <div className="text-sm">
-          <span className="font-semibold text-amber">{done.label} verified</span>
+          <span className="font-semibold text-brand">{done.label} verified</span>
           <span className="text-fg-muted"> · re-opened and compared with the source · {fmt(done.v.export.integrated_lufs)} LUFS · true peak {fmt(done.v.export.true_peak_dbtp, 2)} dBTP · </span>
-          <button className="underline hover:text-amber" onClick={() => void download(done.id)}>download again</button>
-          {done.v.warnings.map((w, i) => <p key={i} className="mt-1 text-amber">{w}</p>)}
+          <button className="underline hover:text-brand" onClick={() => void download(done.id)}>download again</button>
+          {done.v.warnings.map((w, i) => <p key={i} className="mt-1 text-brand">{w}</p>)}
         </div>
       )}
     </div>
