@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { useId } from 'react'
 import { cn } from '@/lib/utils'
 
@@ -25,11 +26,13 @@ export function LogoMark({ size = 24, className }: { size?: number; className?: 
   )
 }
 
+/** The logo with its name. It always links to the homepage, wherever it appears. */
 export function Logo({ className, size = 24 }: { className?: string; size?: number }) {
   return (
-    <span className={cn('inline-flex items-center gap-2 whitespace-nowrap font-display font-bold', className)}>
+    <Link href="/" aria-label="Souqsound Audio Lab, accueil"
+      className={cn('inline-flex items-center gap-2 whitespace-nowrap rounded-md font-display font-bold hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand', className)}>
       <LogoMark size={size} />
       <span>souqsound <span className="text-brand">audio lab</span></span>
-    </span>
+    </Link>
   )
 }
