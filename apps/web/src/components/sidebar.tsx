@@ -1,6 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
+import { Logo } from '@/components/logo'
 import { MonitoringToggle } from '@/components/room/monitoring-toggle'
 import { createClient } from '@/lib/supabase/client'
 import { cn } from '@/lib/utils'
@@ -23,12 +24,7 @@ export function Sidebar({ email }: { email: string | null }) {
   return (
     <nav aria-label="Main" className="flex w-full flex-col gap-1 border-b border-ink-700 p-4 md:min-h-screen md:w-60 md:border-b-0 md:border-r">
       <div className="px-3 pb-6 pt-1">
-        <div className="flex items-center gap-2 font-display text-lg font-bold">
-          <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-brand">
-            <svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 8V6M5 11V3M8 9.5v-5M11 8V6" stroke="#07100C" strokeWidth="1.8" strokeLinecap="round" /></svg>
-          </span>
-          <span>souqsound <span className="text-brand">audio lab</span></span>
-        </div>
+        <Logo className="text-lg" size={26} />
         <div className="mt-1 text-xs text-fg-faint">Your Studio. Your Sound. Your Master.</div>
       </div>
       <div className="flex flex-wrap gap-1 md:flex-col">

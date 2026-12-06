@@ -1,5 +1,6 @@
 'use client'
 import { useRouter } from 'next/navigation'
+import { Logo } from '@/components/logo'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -34,7 +35,7 @@ export default function LoginPage() {
     <main className="flex min-h-screen items-center justify-center px-5">
       <div className="w-full max-w-sm">
         <div className="mb-8 text-center">
-          <div className="font-display text-2xl font-bold">souqsound <span className="text-brand">AUDIO LAB</span></div>
+          <Logo className="text-2xl" size={32} />
           <div className="mt-1 text-sm text-fg-faint">Your Studio. Your Sound. Your Master.</div>
         </div>
         <form onSubmit={submit} className="card flex flex-col gap-4 p-6">

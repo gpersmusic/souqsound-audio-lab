@@ -9,7 +9,7 @@ const serif = Instrument_Serif({ subsets: ['latin'], weight: '400', style: ['nor
 
 export const metadata: Metadata = {
   title: 'Souqsound Audio Lab',
-  description: 'Your Studio. Your Sound. Your Master.',
+  description: 'Analyse, corrections et mastering de tes titres dans le navigateur.',
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

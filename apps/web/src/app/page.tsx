@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { useEffect, useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { MasterSplit } from '@/components/home/master-split'
+import { Logo, LogoMark } from '@/components/logo'
 import { Input } from '@/components/ui/input'
 import { ApiError } from '@/lib/api'
 import { euros, publicPlans, readPending, savePending, startCheckout, type Interval, type Pending, type Plan } from '@/lib/billing'
@@ -119,9 +120,7 @@ export default function Home() {
         <header className="sticky top-0 z-20">
           <div className="mx-auto mt-3 flex max-w-[1180px] items-center justify-between gap-4 mx-3 rounded-full border border-white/10 bg-ink/60 py-2 pl-3 pr-2 backdrop-blur-md sm:mx-5 sm:py-2.5 sm:pl-5 sm:pr-3 lg:mx-auto">
             <Link href="/" className="flex items-center gap-2 whitespace-nowrap font-display text-base font-bold sm:text-lg">
-              <span aria-hidden="true" className="flex h-6 w-6 items-center justify-center rounded-md bg-brand">
-                <svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 8V6M5 11V3M8 9.5v-5M11 8V6" stroke="#07100C" strokeWidth="1.8" strokeLinecap="round" /></svg>
-              </span>
+              <LogoMark size={26} />
               <span className="hidden min-[420px]:inline">souqsound</span> <span className="text-brand">audio lab</span>
             </Link>
             <nav aria-label="Accueil" className="flex items-center gap-1 text-sm sm:gap-6">
@@ -341,7 +340,7 @@ export default function Home() {
 
       <footer className="border-t border-ink-700">
         <div className="mx-auto flex max-w-[1180px] flex-wrap items-center justify-between gap-3 px-5 py-8 text-sm text-fg-faint">
-          <span className="font-display font-semibold text-fg-muted">souqsound <span className="text-brand">audio lab</span></span>
+          <Logo className="text-fg-muted" size={20} />
           <span>souqsoundlab.com</span>
         </div>
       </footer>
