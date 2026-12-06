@@ -13,9 +13,9 @@ const config: Config = {
         fg: { DEFAULT: '#ECF2EE', muted: '#A3B3AA', faint: '#84958C' },
       },
       fontFamily: {
-        sans: ['var(--font-inter)', 'system-ui', 'sans-serif'],
-        display: ['var(--font-grotesk)', 'var(--font-inter)', 'sans-serif'],
-        serif: ['var(--font-serif)', 'Georgia', 'serif'],
+        sans: ['var(--font-inter)', 'var(--font-arabic)', 'system-ui', 'sans-serif'],
+        display: ['var(--font-grotesk)', 'var(--font-inter)', 'var(--font-arabic)', 'sans-serif'],
+        serif: ['var(--font-serif)', 'var(--font-arabic)', 'Georgia', 'serif'],
         mono: ['var(--font-mono)', 'ui-monospace', 'monospace'],
       },
     },

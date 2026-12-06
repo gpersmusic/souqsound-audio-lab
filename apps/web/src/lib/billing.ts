@@ -1,5 +1,7 @@
 'use client'
 import { api } from './api'
+import { INTL, type Locale } from './i18n/config'
+import { tk } from './i18n/translate'
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
 const PENDING = 'souqlab:pending-plan'
@@ -19,8 +21,13 @@ export async function publicPlans(): Promise<{ plans: Plan[]; payments_open: boo
   return r.json()
 }
 
-export const euros = (cents: number) =>
-  (cents / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: cents % 100 ? 2 : 0 })
+export const euros = (cents: number, locale: Locale = 'fr') =>
+  (cents / 100).toLocaleString(INTL[locale], { style: 'currency', currency: 'EUR', minimumFractionDigits: cents % 100 ? 2 : 0 })
+
+/** English names, used as translation keys (the API sends the French ones). */
+export const PLAN_NAME: Record<string, string> = {
+  free: tk('Discovery'), member: tk('Souqsound Member'), standard: tk('Standard'), studio: tk('Studio'), owner: tk('Owner'),
+}
 
 /** Remembered across the e-mail confirmation, so the choice survives sign-up. */
 export function savePending(p: Pending) { localStorage.setItem(PENDING, JSON.stringify(p)) }

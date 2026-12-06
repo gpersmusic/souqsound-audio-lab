@@ -5,6 +5,7 @@ import { Card, CardHeader } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
 import { MaskingCheck } from '@/components/doctor/masking-check'
 import { Uploader } from '@/components/uploader'
+import { useT } from '@/lib/i18n/client'
 import { createClient } from '@/lib/supabase/client'
 import type { AudioFile, Job, Project } from '@/lib/types'
 import { fmtBytes, fmtDuration } from '@/lib/utils'
@@ -12,6 +13,7 @@ import { fmtBytes, fmtDuration } from '@/lib/utils'
 type Row = AudioFile & { processing_jobs: Job[] }
 
 export default function ProjectPage({ params }: { params: { id: string } }) {
+  const t = useT()
   const [project, setProject] = useState<Project | null>(null)
   const [files, setFiles] = useState<Row[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -38,24 +40,24 @@ export default function ProjectPage({ params }: { params: { id: string } }) {
   const active = files.some((f) => ['queued', 'running'].includes(f.processing_jobs?.[0]?.status ?? ''))
   useEffect(() => {
     if (!active) return
-    const t = setInterval(() => void load(), 1500)
-    return () => clearInterval(t)
+    const timer = setInterval(() => void load(), 1500)
+    return () => clearInterval(timer)
   }, [active, load])
 
   if (error) return <Card className="text-sm text-red-300">{error}</Card>
-  if (!project) return <p className="text-fg-muted">Loading…</p>
+  if (!project) return <p className="text-fg-muted">{t('Loading…')}</p>
 
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <Link href="/dashboard" className="label hover:text-brand">← Projects</Link>
+        <Link href="/dashboard" className="label hover:text-brand"><span className="rtl:hidden">←</span><span className="ltr:hidden">→</span> {t('Projects')}</Link>
         <h1 className="mt-1 font-display text-3xl font-semibold">{project.name}</h1>
         {project.genre && <div className="mt-1 text-sm text-fg-muted">{project.genre}</div>}
       </div>
       <Uploader projectId={project.id} onUploaded={load} />
       <Card>
-        <CardHeader title="Files" hint={`${files.length}`} />
-        {files.length === 0 && <p className="text-sm text-fg-muted">No files yet.</p>}
+        <CardHeader title={t('Files')} hint={`${files.length}`} />
+        {files.length === 0 && <p className="text-sm text-fg-muted">{t('No files yet.')}</p>}
         <ul className="divide-y divide-ink-600">
           {files.map((f) => {
             const job = f.processing_jobs?.[0]
@@ -66,20 +68,20 @@ export default function ProjectPage({ params }: { params: { id: string } }) {
                     {job?.status === 'succeeded'
                       ? <Link href={`/files/${f.id}`} className="font-medium hover:text-brand">{f.original_filename}</Link>
                       : <span className="font-medium">{f.original_filename}</span>}
-                    <div className="font-mono text-xs text-fg-faint">
-                      {f.role === 'render' && 'processed · '}{f.role === 'master' && 'master · '}{f.status === 'rejected' ? 'rejected'
-                        : `${f.format?.toUpperCase()} · ${f.bit_depth ? `${f.bit_depth}-bit · ` : ''}${(f.sample_rate ?? 0) / 1000} kHz · ${f.channels === 1 ? 'mono' : 'stereo'} · ${fmtDuration(f.duration_seconds)} · ${fmtBytes(f.size_bytes)}`}
+                    <div className="text-xs text-fg-faint">
+                      {f.role === 'render' && `${t('processed')} · `}{f.role === 'master' && `${t('master')} · `}{f.status === 'rejected' ? t('rejected')
+                        : <span className="font-mono">{`${f.format?.toUpperCase()} · ${f.bit_depth ? `${f.bit_depth}-bit · ` : ''}${(f.sample_rate ?? 0) / 1000} kHz · ${f.channels === 1 ? 'mono' : 'stereo'} · ${fmtDuration(f.duration_seconds)} · ${fmtBytes(f.size_bytes)}`}</span>}
                     </div>
                   </div>
                   <span className={`text-sm ${job?.status === 'failed' || f.status === 'rejected' ? 'text-red-300' : job?.status === 'succeeded' ? 'text-brand' : 'text-fg-muted'}`}>
-                    {f.status === 'rejected' ? 'Rejected'
+                    {f.status === 'rejected' ? t('Rejected')
                       : !job ? '—'
-                      : job.status === 'succeeded' ? 'Analysis ready'
-                      : job.status === 'failed' ? 'Analysis failed'
-                      : job.status === 'queued' ? 'Waiting for worker' : `Working: ${job.stage ?? ''}`}
+                      : job.status === 'succeeded' ? t('Analysis ready')
+                      : job.status === 'failed' ? t('Analysis failed')
+                      : job.status === 'queued' ? t('Waiting for worker') : t('Working: {stage}', { stage: t(job.stage ?? '') })}
                   </span>
                 </div>
-                {job && ['queued', 'running'].includes(job.status) && <Progress value={job.progress} label="Analysis progress" />}
+                {job && ['queued', 'running'].includes(job.status) && <Progress value={job.progress} label={t('Analysis progress')} />}
                 {f.status === 'rejected' && <p className="text-sm text-red-300">{f.rejection_message}</p>}
                 {job?.status === 'failed' && <p className="text-sm text-red-300">{job.error_message}</p>}
               </li>
@@ -88,7 +90,7 @@ export default function ProjectPage({ params }: { params: { id: string } }) {
         </ul>
       </Card>
       <Card>
-        <CardHeader title="Masking check" hint="two parts of a song" />
+        <CardHeader title={t('Masking check')} hint={t('two parts of a song')} />
         <MaskingCheck files={files.filter((f) => f.status === 'ready' && f.processing_jobs?.some((j) => j.status === 'succeeded'))} />
       </Card>
     </div>

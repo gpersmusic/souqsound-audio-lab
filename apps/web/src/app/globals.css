@@ -10,3 +10,12 @@ body { @apply bg-ink text-fg antialiased; }
 @keyframes ms-grow { from { transform: scaleY(0.04); } to { transform: scaleY(1); } }
 html { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+/* Arabic: letters join, so no letter-spacing anywhere; taller glyphs need looser leading in big headings */
+:lang(ar) * { letter-spacing: 0 !important; }
+:lang(ar) .label { text-transform: none; font-size: 12px; }
+:lang(ar) .font-serif { font-family: var(--font-arabic), var(--font-serif), serif; font-weight: 600; line-height: 1.25; }
+/* measurements ("-14.0 LUFS") keep their own left-to-right order inside right-to-left text */
+[dir='rtl'] .font-mono { unicode-bidi: plaintext; }
+/* charts are drawn left to right (low to high frequency, start to end of the track) in every language */
+.recharts-wrapper { direction: ltr; }
