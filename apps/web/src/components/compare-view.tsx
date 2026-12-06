@@ -2,6 +2,7 @@
 import { Pause, Play } from 'lucide-react'
 import { useEffect, useRef, useState, useId } from 'react'
 import { api, ApiError } from '@/lib/api'
+import { useT } from '@/lib/i18n/client'
 import { cn, fmt, fmtDuration } from '@/lib/utils'
 
 /**
@@ -18,6 +19,7 @@ export function CompareView({ originalId, processedId, originalLufs, processedLu
   /** names shown for [originalId, processedId] */
   labels?: [string, string]
 }) {
+  const t_ = useT()
   const a = useRef<HTMLAudioElement>(null)
   const groupId = useId()
   const b = useRef<HTMLAudioElement>(null)
@@ -40,10 +42,11 @@ export function CompareView({ originalId, processedId, originalLufs, processedLu
         ])
         if (!off) setUrls([x.url, y.url])
       } catch (e) {
-        if (!off) setError(e instanceof ApiError ? e.message : 'Could not load the audio.')
+        if (!off) setError(e instanceof ApiError ? e.message : t_('Could not load the audio.'))
       }
     })()
     return () => { off = true }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [originalId, processedId])
 
   useEffect(() => {
@@ -66,7 +69,7 @@ export function CompareView({ originalId, processedId, originalLufs, processedLu
     if (!va || !vb) return
     if (playing) { va.pause(); vb.pause(); setPlaying(false); return }
     va.currentTime = vb.currentTime
-    void Promise.all([va.play(), vb.play()]).then(() => setPlaying(true)).catch(() => setError('Playback was blocked by the browser.'))
+    void Promise.all([va.play(), vb.play()]).then(() => setPlaying(true)).catch(() => setError(t_('Playback was blocked by the browser.')))
   }
 
   function seek(frac: number) {
@@ -77,7 +80,7 @@ export function CompareView({ originalId, processedId, originalLufs, processedLu
   }
 
   if (error) return <p className="text-sm text-red-300">{error}</p>
-  if (!urls) return <p className="text-sm text-fg-muted">Loading audio…</p>
+  if (!urls) return <p className="text-sm text-fg-muted">{t_('Loading audio…')}</p>
   return (
     <div className="flex flex-col gap-3">
       <audio ref={a} data-audio-group={groupId} src={urls[0]} preload="auto" crossOrigin="anonymous" />
@@ -90,22 +93,22 @@ export function CompareView({ originalId, processedId, originalLufs, processedLu
         }}
         onEnded={() => setPlaying(false)} />
       <div className="flex flex-wrap items-center gap-3">
-        <button onClick={toggle} aria-label={playing ? 'Pause' : 'Play'}
-          className="flex h-11 w-11 items-center justify-center rounded-full bg-brand text-ink">{playing ? <Pause size={18} /> : <Play size={18} />}</button>
+        <button onClick={toggle} aria-label={playing ? t_('Pause') : t_('Play')}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand text-ink">{playing ? <Pause size={18} /> : <Play size={18} />}</button>
         <button onClick={() => setBypass((v) => !v)} aria-pressed={bypass}
           className={cn('min-h-[40px] rounded-lg border px-4 text-sm font-semibold',
             bypass ? 'border-brand bg-brand/15 text-brand' : 'border-ink-500 hover:bg-ink-700')}>
-          Bypass {bypass ? `ON · ${labels[0]}` : `OFF · ${labels[1]}`}
+          Bypass {bypass ? `ON · ${t_(labels[0])}` : `OFF · ${t_(labels[1])}`}
         </button>
         <label className="flex items-center gap-2 text-sm text-fg-muted">
           <input type="checkbox" className="accent-brand" checked={matched} disabled={diff === null}
             onChange={(e) => setMatched(e.target.checked)} />
-          Loudness-matched {diff !== null && <span className="font-mono text-xs">({fmt(Math.abs(diff), 2)} LU)</span>}
+          {t_('Loudness-matched')} {diff !== null && <span className="font-mono text-xs">({fmt(Math.abs(diff), 2)} LU)</span>}
         </label>
-        <span className="ml-auto font-mono text-xs text-fg-faint">{fmtDuration(t)} / {fmtDuration(dur)}</span>
+        <span className="ms-auto font-mono text-xs text-fg-faint">{fmtDuration(t)} / {fmtDuration(dur)}</span>
       </div>
-      <div role="slider" tabIndex={0} aria-label="Position" aria-valuemin={0} aria-valuemax={Math.round(dur)} aria-valuenow={Math.round(t)}
-        className="h-3 w-full cursor-pointer overflow-hidden rounded bg-ink-600"
+      <div role="slider" tabIndex={0} aria-label={t_('Position')} aria-valuemin={0} aria-valuemax={Math.round(dur)} aria-valuenow={Math.round(t)}
+        dir="ltr" className="h-3 w-full cursor-pointer overflow-hidden rounded bg-ink-600"
         onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); seek((e.clientX - r.left) / r.width) }}
         onKeyDown={(e) => {
           if (e.key === 'ArrowRight') seek(Math.min(1, (t + 5) / (dur || 1)))
@@ -115,7 +118,8 @@ export function CompareView({ originalId, processedId, originalLufs, processedLu
         <div className={cn('h-full', bypass ? 'bg-fg-muted' : 'bg-brand')} style={{ width: `${dur ? (t / dur) * 100 : 0}%` }} />
       </div>
       <p className="text-xs text-fg-faint">
-        {labels[0][0].toUpperCase() + labels[0].slice(1)} {fmt(originalLufs)} LUFS · {labels[1]} {fmt(processedLufs)} LUFS (whole track, measured).
+        {t_('{a} {la} LUFS · {b} {lb} LUFS (whole track, measured).', {
+          a: t_(labels[0][0].toUpperCase() + labels[0].slice(1)), la: fmt(originalLufs), b: t_(labels[1]), lb: fmt(processedLufs) })}
       </p>
     </div>
   )

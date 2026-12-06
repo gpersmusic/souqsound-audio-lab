@@ -1,6 +1,7 @@
 'use client'
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { Diagnosis, Report } from '@/lib/types'
+import { useT } from '@/lib/i18n/client'
 import { fmt } from '@/lib/utils'
 
 const AXIS = { stroke: '#2E4038', tick: { fill: '#8E8E96', fontSize: 11 } }
@@ -10,6 +11,7 @@ const hz = (f: number) => (f >= 1000 ? `${f / 1000}k` : `${f}`)
 
 /** The mix spectrum against its own smoothed trend, and how far each band sits from it. */
 export function TrendChart({ report, diagnosis }: { report: Report; diagnosis: Diagnosis }) {
+  const tr = useT()
   const t = diagnosis.spectrum_trend
   const rows = t.band_centers_hz.map((f, i) => ({
     f, level: report.spectrum.band_levels_dbfs[i], trend: t.trend_dbfs[i], dev: t.deviation_db[i],
@@ -23,8 +25,8 @@ export function TrendChart({ report, diagnosis }: { report: Report; diagnosis: D
           <YAxis domain={['auto', 'auto']} {...AXIS} />
           <Tooltip {...TIP} labelFormatter={(v) => `${hz(Math.round(Number(v)))} Hz`} formatter={(v: number) => `${fmt(v, 1)} dBFS`} />
           <Legend wrapperStyle={{ fontSize: 12, color: '#A8A8B0' }} />
-          <Line dataKey="level" name="Mix" stroke="#3DDC97" dot={false} strokeWidth={2} isAnimationActive={false} connectNulls />
-          <Line dataKey="trend" name="Its own trend" stroke="#7FA7D9" dot={false} strokeDasharray="5 4" strokeWidth={1.5} isAnimationActive={false} connectNulls={false} />
+          <Line dataKey="level" name={tr('Mix')} stroke="#3DDC97" dot={false} strokeWidth={2} isAnimationActive={false} connectNulls />
+          <Line dataKey="trend" name={tr('Its own trend')} stroke="#7FA7D9" dot={false} strokeDasharray="5 4" strokeWidth={1.5} isAnimationActive={false} connectNulls={false} />
         </ComposedChart>
       </ResponsiveContainer>
       <ResponsiveContainer width="100%" height={140}>
@@ -33,8 +35,8 @@ export function TrendChart({ report, diagnosis }: { report: Report; diagnosis: D
           <XAxis dataKey="f" type="number" scale="log" domain={[20, 20000]} ticks={TICKS} tickFormatter={hz} allowDataOverflow {...AXIS} />
           <YAxis domain={[-8, 8]} allowDataOverflow {...AXIS} />
           <ReferenceLine y={0} stroke="#2E4038" />
-          <Tooltip {...TIP} labelFormatter={(v) => `${hz(Math.round(Number(v)))} Hz`} formatter={(v: number) => `${fmt(v, 1, true)} dB vs trend`} />
-          <Bar dataKey="dev" name="Above / below trend" fill="#3DDC97" isAnimationActive={false} />
+          <Tooltip {...TIP} labelFormatter={(v) => `${hz(Math.round(Number(v)))} Hz`} formatter={(v: number) => tr('{n} dB vs trend', { n: fmt(v, 1, true) })} />
+          <Bar dataKey="dev" name={tr('Above / below trend')} fill="#3DDC97" isAnimationActive={false} />
         </ComposedChart>
       </ResponsiveContainer>
       {diagnosis.notes.map((n, i) => <p key={i} className="text-xs text-fg-faint">{n}</p>)}

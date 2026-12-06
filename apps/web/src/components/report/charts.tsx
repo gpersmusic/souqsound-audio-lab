@@ -3,6 +3,7 @@ import {
   Area, AreaChart, CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
 import type { Report } from '@/lib/types'
+import { useT } from '@/lib/i18n/client'
 import { fmt, fmtDuration } from '@/lib/utils'
 
 const AXIS = { stroke: '#2E4038', tick: { fill: '#8E8E96', fontSize: 11 } }
@@ -15,6 +16,7 @@ function decimate<T>(xs: T[], max = 1500): T[] {
 }
 
 export function LoudnessChart({ report }: { report: Report }) {
+  const t = useT()
   const ts = report.timeseries
   const n = Math.max(ts.momentary_lufs.length, ts.short_term_lufs.length)
   const rows = decimate(Array.from({ length: n }, (_, i) => {
@@ -26,7 +28,7 @@ export function LoudnessChart({ report }: { report: Report }) {
   }))
   const integrated = report.loudness.integrated_lufs
   return (
-    <ResponsiveContainer width="100%" height={240}>
+    <div dir="ltr"><ResponsiveContainer width="100%" height={240}>
       <LineChart data={rows} margin={{ top: 8, right: 12, bottom: 0, left: -12 }}>
         <CartesianGrid stroke="#18241F" vertical={false} />
         <XAxis dataKey="t" type="number" domain={['dataMin', 'dataMax']} tickFormatter={(v) => fmtDuration(v).replace(/\.\d$/, '')} {...AXIS} />
@@ -35,12 +37,12 @@ export function LoudnessChart({ report }: { report: Report }) {
         <Legend wrapperStyle={{ fontSize: 12, color: '#A8A8B0' }} />
         {integrated !== null && (
           <ReferenceLine y={integrated} stroke="#BDF2D8" strokeDasharray="4 4"
-            label={{ value: `integrated ${fmt(integrated)} LUFS`, fill: '#BDF2D8', fontSize: 11, position: 'insideBottomRight' }} />
+            label={{ value: `${t('integrated')} ${fmt(integrated)} LUFS`, fill: '#BDF2D8', fontSize: 11, position: 'insideBottomRight' }} />
         )}
-        <Line dataKey="momentary" name="Momentary (400 ms)" stroke="#1F6B4C" dot={false} strokeWidth={1} isAnimationActive={false} connectNulls={false} />
-        <Line dataKey="shortTerm" name="Short-term (3 s)" stroke="#3DDC97" dot={false} strokeWidth={1.75} isAnimationActive={false} connectNulls={false} />
+        <Line dataKey="momentary" name={t('Momentary (400 ms)')} stroke="#1F6B4C" dot={false} strokeWidth={1} isAnimationActive={false} connectNulls={false} />
+        <Line dataKey="shortTerm" name={t('Short-term (3 s)')} stroke="#3DDC97" dot={false} strokeWidth={1.75} isAnimationActive={false} connectNulls={false} />
       </LineChart>
-    </ResponsiveContainer>
+    </ResponsiveContainer></div>
   )
 }
 
@@ -48,6 +50,7 @@ const FREQ_TICKS = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]
 const hz = (f: number) => (f >= 1000 ? `${f / 1000}k` : `${f}`)
 
 export function SpectrumChart({ report }: { report: Report }) {
+  const t = useT()
   const sp = report.spectrum
   const rows = sp.band_centers_hz.map((f, i) => ({
     f,
@@ -55,18 +58,18 @@ export function SpectrumChart({ report }: { report: Report }) {
     side: sp.side_band_levels_dbfs ? sp.side_band_levels_dbfs[i] : null,
   }))
   return (
-    <ResponsiveContainer width="100%" height={240}>
+    <div dir="ltr"><ResponsiveContainer width="100%" height={240}>
       <AreaChart data={rows} margin={{ top: 8, right: 12, bottom: 0, left: -12 }}>
         <CartesianGrid stroke="#18241F" />
         <XAxis dataKey="f" type="number" scale="log" domain={[20, 20000]} ticks={FREQ_TICKS} tickFormatter={hz} allowDataOverflow {...AXIS} />
         <YAxis domain={[-90, 0]} allowDataOverflow {...AXIS} />
         <Tooltip {...TIP} labelFormatter={(v) => `${hz(Math.round(Number(v)))} Hz`} formatter={(v: number) => `${fmt(v, 1)} dBFS`} />
         <Legend wrapperStyle={{ fontSize: 12, color: '#A8A8B0' }} />
-        <Area dataKey="level" baseValue={-90} name="Mix (L/R average)" stroke="#3DDC97" fill="#3DDC97" fillOpacity={0.14} strokeWidth={2} isAnimationActive={false} connectNulls />
+        <Area dataKey="level" baseValue={-90} name={t('Mix (L/R average)')} stroke="#3DDC97" fill="#3DDC97" fillOpacity={0.14} strokeWidth={2} isAnimationActive={false} connectNulls />
         {sp.side_band_levels_dbfs && (
-          <Area dataKey="side" baseValue={-90} name="Side (L−R)" stroke="#7FA7D9" fill="none" strokeWidth={1.25} isAnimationActive={false} connectNulls />
+          <Area dataKey="side" baseValue={-90} name={t('Side (L−R)')} stroke="#7FA7D9" fill="none" strokeWidth={1.25} isAnimationActive={false} connectNulls />
         )}
       </AreaChart>
-    </ResponsiveContainer>
+    </ResponsiveContainer></div>
   )
 }

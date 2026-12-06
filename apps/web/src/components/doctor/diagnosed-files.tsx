@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Card } from '@/components/ui/card'
 import { createClient } from '@/lib/supabase/client'
 import type { Severity } from '@/lib/types'
+import { useI18n } from '@/lib/i18n/client'
 
 type Row = {
   id: string
@@ -15,6 +16,7 @@ type Row = {
 
 /** Latest diagnosed report per file, newest first. */
 export function DiagnosedFiles({ target }: { target: 'file' | 'correct' }) {
+  const { t, dateTime } = useI18n()
   const linkTo = (id: string) => (target === 'correct' ? `/files/${id}/correct` : `/files/${id}`)
   const [rows, setRows] = useState<Row[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -29,12 +31,11 @@ export function DiagnosedFiles({ target }: { target: 'file' | 'correct' }) {
     })()
   }, [])
   if (error) return <Card className="text-sm text-red-300">{error}</Card>
-  if (!rows) return <p className="text-fg-muted">Loading…</p>
+  if (!rows) return <p className="text-fg-muted">{t('Loading…')}</p>
   if (rows.length === 0) {
     return (
       <Card className="text-sm text-fg-muted">
-        No diagnosed files yet. Upload a mix in a project; files analysed before Mix Doctor existed get a
-        &quot;Run Mix Doctor&quot; button on their page.
+        {t('No diagnosed files yet. Upload a mix in a project; files analysed before Mix Doctor existed get a “Run Mix Doctor” button on their page.')}
       </Card>
     )
   }
@@ -47,11 +48,11 @@ export function DiagnosedFiles({ target }: { target: 'file' | 'correct' }) {
           return (
             <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
               <div className="min-w-0">
-                <Link href={linkTo(r.audio_file_id)} className="font-medium hover:text-brand">{r.audio_files?.original_filename ?? 'File'}</Link>
-                <div className="text-xs text-fg-faint">{r.audio_files?.role === 'render' ? 'processed render · ' : ''}analysed {new Date(r.created_at).toLocaleString()}</div>
+                <Link href={linkTo(r.audio_file_id)} className="font-medium hover:text-brand">{r.audio_files?.original_filename ?? t('File')}</Link>
+                <div className="text-xs text-fg-faint">{r.audio_files?.role === 'render' ? `${t('processed render')} · ` : ''}{t('analysed {date}', { date: dateTime(r.created_at) })}</div>
               </div>
               <span className="text-sm text-fg-muted">
-                {open.length === 0 ? 'Nothing to correct' : `${open.length} issue${open.length > 1 ? 's' : ''}${high ? `, ${high} medium or high` : ''}`}
+                {open.length === 0 ? t('Nothing to correct') : `${t(open.length > 1 ? '{n} issues' : '{n} issue', { n: open.length })}${high ? `, ${t('{n} medium or high', { n: high })}` : ''}`}
               </span>
             </li>
           )

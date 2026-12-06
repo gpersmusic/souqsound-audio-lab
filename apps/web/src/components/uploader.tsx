@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import { Progress } from '@/components/ui/progress'
 import { api, ApiError, putWithProgress } from '@/lib/api'
 import type { Job } from '@/lib/types'
+import { useT } from '@/lib/i18n/client'
 
 const ACCEPT = '.wav,.wave,.aif,.aiff,.flac,.mp3'
 
@@ -14,6 +15,7 @@ export function Uploader({ projectId, onUploaded, role = 'original' }: {
   onUploaded: () => void
   role?: 'original' | 'reference' | 'room_measurement'
 }) {
+  const t = useT()
   const input = useRef<HTMLInputElement>(null)
   const [items, setItems] = useState<Item[]>([])
   const [drag, setDrag] = useState(false)
@@ -34,7 +36,7 @@ export function Uploader({ projectId, onUploaded, role = 'original' }: {
       update(i, { phase: 'queued' })
       onUploaded()
     } catch (e) {
-      update(i, { phase: 'error', error: e instanceof ApiError ? e.message : 'Upload failed.' })
+      update(i, { phase: 'error', error: e instanceof ApiError ? e.message : t('Upload failed.') })
       onUploaded()
     }
   }
@@ -56,20 +58,19 @@ export function Uploader({ projectId, onUploaded, role = 'original' }: {
       onDrop={(e) => { e.preventDefault(); setDrag(false); start(e.dataTransfer.files) }}
       className={`card flex flex-col gap-3 border-dashed p-6 ${drag ? 'border-brand bg-brand-deep' : 'border-ink-500'}`}
     >
-      <div className="label">{role === 'reference' ? 'Upload a reference track' : role === 'room_measurement' ? 'Upload a measurement' : 'Upload a mix'}</div>
-      <div className="text-[15px]">Drop a WAV, AIFF, FLAC or MP3 here</div>
+      <div className="label">{role === 'reference' ? t('Upload a reference track') : role === 'room_measurement' ? t('Upload a measurement') : t('Upload a mix')}</div>
+      <div className="text-[15px]">{t('Drop a WAV, AIFF, FLAC or MP3 here')}</div>
       <p className="text-sm text-fg-muted">
         {role === 'room_measurement'
-          ? 'Your microphone recording of the sweep file (WAV or FLAC, the whole file), or an impulse response exported from REW.'
+          ? t('Your microphone recording of the sweep file (WAV or FLAC, the whole file), or an impulse response exported from REW.')
           : role === 'reference'
-          ? 'A finished, commercially released song in the style you are aiming for. Use a WAV or FLAC when you can: MP3 and AAC cut the top octave.'
-          : <>Mono or stereo, up to 30 minutes. The format is checked from the file&apos;s content. Your original is stored untouched;
-        every correction will be a new file.</>}
+          ? t('A finished, commercially released song in the style you are aiming for. Use a WAV or FLAC when you can: MP3 and AAC cut the top octave.')
+          : t('Mono or stereo, up to 30 minutes. The format is checked from the file’s content. Your original is stored untouched; every correction will be a new file.')}
       </p>
       <div>
         <button type="button" onClick={() => input.current?.click()}
           className="min-h-[44px] rounded-lg border border-brand px-4 text-sm text-brand hover:bg-brand-deep">
-          Choose files
+          {t('Choose files')}
         </button>
         <input ref={input} type="file" accept={ACCEPT} multiple className="hidden" onChange={(e) => start(e.target.files)} />
       </div>
@@ -79,11 +80,11 @@ export function Uploader({ projectId, onUploaded, role = 'original' }: {
             <span className="truncate">{it.name}</span>
             <span className={it.phase === 'error' ? 'text-red-300' : 'text-fg-muted'}>
               {it.phase === 'uploading' ? `${Math.round(it.progress * 100)}%`
-                : it.phase === 'validating' ? 'Checking format…'
-                : it.phase === 'queued' ? (role === 'room_measurement' ? 'Uploaded, measuring the room' : 'Uploaded, analysis queued') : 'Rejected'}
+                : it.phase === 'validating' ? t('Checking format…')
+                : it.phase === 'queued' ? (role === 'room_measurement' ? t('Uploaded, measuring the room') : t('Uploaded, analysis queued')) : t('Rejected')}
             </span>
           </div>
-          {it.phase === 'uploading' && <Progress value={it.progress} label={`Uploading ${it.name}`} />}
+          {it.phase === 'uploading' && <Progress value={it.progress} label={t('Uploading {name}', { name: it.name })} />}
           {it.error && <p role="alert" className="text-red-300">{it.error}</p>}
         </div>
       ))}
