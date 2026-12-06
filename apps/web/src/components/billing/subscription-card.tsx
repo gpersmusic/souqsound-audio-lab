@@ -10,7 +10,7 @@ import { readPending, startCheckout, type Pending } from '@/lib/billing'
 type Me = {
   plan: string; name: string; status: string | null; interval: 'month' | 'year' | null
   current_period_end: string | null; has_customer: boolean; enforced: boolean; payments_open: boolean
-  limits: { processing: number; exports: number | null }
+  limits: { processing: number | null; exports: number | null }
   usage: { processing: number; exports: number }
 }
 
@@ -50,6 +50,11 @@ export function SubscriptionCard() {
             {me.status && <><dt className="text-fg-muted">État</dt><dd>{me.status === 'active' ? 'actif' : me.status === 'past_due' ? 'paiement en attente' : me.status}</dd></>}
             {me.current_period_end && <><dt className="text-fg-muted">Prochaine échéance</dt><dd>{new Date(me.current_period_end).toLocaleDateString('fr-FR')}</dd></>}
           </dl>
+          {me.plan === 'owner' && (
+            <p className="text-fg-muted">Compte propriétaire de la plateforme : tous les modules, sans limite et sans abonnement.
+              Ce mois-ci : {me.usage.processing} masters ou corrections, {me.usage.exports} exports.</p>
+          )}
+          {me.limits.processing !== null && (
           <div className="flex flex-col gap-2">
             <div className="text-fg-muted">Masters et corrections ce mois-ci : {me.usage.processing} / {me.limits.processing}</div>
             <Progress value={me.usage.processing / me.limits.processing} label="Masters et corrections utilisés" />
@@ -61,6 +66,7 @@ export function SubscriptionCard() {
             )}
             {!me.enforced && <p className="text-xs text-fg-faint">Les limites ne sont pas encore appliquées : tout reste ouvert pendant le lancement.</p>}
           </div>
+          )}
           <div className="flex flex-wrap gap-3">
             {me.has_customer && me.payments_open && <Button variant="outline" disabled={busy} onClick={() => void portal()}>Gérer mon abonnement (carte, offre, résiliation)</Button>}
             {me.plan === 'free' && pending && me.payments_open && <Button onClick={() => void startCheckout(pending).catch((e) => setError(e.message))}>Reprendre le paiement</Button>}

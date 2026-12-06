@@ -559,7 +559,7 @@ def billing_plans():
 def billing_me(user: User = Depends(current_user)):
     ensure_user(user)
     p = billing.user_plan(user.id)
-    plan = billing.PLANS[p["plan"]]
+    plan = billing.PLANS.get(p["plan"], billing.PLANS["free"])
     return {**p, "name": plan["name"], "limits": {"processing": plan["processing"], "exports": plan["exports"],
                                                   "export_formats": plan["export_formats"],
                                                   "download_processed": plan["download_processed"]},

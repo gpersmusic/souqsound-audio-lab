@@ -148,3 +148,25 @@ def test_limits_apply_only_when_enforced(client_as, make_user, stripe):
     r = c.get(f"/v1/audio-files/{rid}/download")
     assert r.status_code == 402 and r.json()["error"]["code"] == "plan_download"
     assert c.get(f"/v1/audio-files/{fid}/download").status_code == 200  # the user's own upload is always theirs
+
+
+def test_owner_has_every_right_and_is_never_billed(client_as, make_user, stripe, monkeypatch):
+    owner = make_user()
+    db.execute("update audiolab.users set plan = 'owner' where id = %s", (owner.id,))
+    cfg = dataclasses.replace(billing.get_settings(), billing_enforced=True)
+    monkeypatch.setattr(billing, "get_settings", lambda: cfg)
+    # no limit applies, whatever the usage or the format
+    for _ in range(3):
+        billing.check(owner.id, "process")
+    billing.check(owner.id, "export", "wav_24")
+    billing.check(owner.id, "download_processed")
+    c = client_as(owner)
+    me = c.get("/v1/billing/me").json()
+    assert me["plan"] == "owner" and me["limits"]["processing"] is None
+    # the owner plan is not on sale and cannot be replaced by a checkout or a webhook
+    assert "owner" not in [p["id"] for p in c.get("/v1/billing/plans").json()["plans"]]
+    r = c.post("/v1/billing/checkout", json={"plan": "standard", "interval": "month"})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "owner_account"
+    sub = {"id": f"sub_{RUN}_o", "customer": None, "status": "canceled", "metadata": {"user_id": str(owner.id)}}
+    assert send(c, sub_event(f"evt_o_{RUN}", "customer.subscription.deleted", sub)).status_code == 200
+    assert billing.user_plan(owner.id)["plan"] == "owner"
