@@ -25,7 +25,7 @@ function Number_({ label, value, min, max, step, unit, onChange }: {
   return (
     <div className="grid grid-cols-[150px_minmax(0,1fr)_110px] items-center gap-3 text-sm">
       <label htmlFor={id} className="text-fg-muted">{label}</label>
-      <input type="range" aria-label={label} className="accent-amber" min={min} max={max} step={step} value={value}
+      <input type="range" aria-label={label} className="accent-brand" min={min} max={max} step={step} value={value}
         onChange={(e) => onChange(clamp(Number(e.target.value)))} />
       <div className="flex items-center gap-1">
         <input id={id} type="number" min={min} max={max} step={step} value={value}
@@ -164,7 +164,7 @@ export default function MasterPage({ params }: { params: { id: string } }) {
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <Link href={`/files/${file.id}`} className="label hover:text-amber">← {file.original_filename}</Link>
+        <Link href={`/files/${file.id}`} className="label hover:text-brand">← {file.original_filename}</Link>
         <h1 className="mt-1 font-display text-3xl font-semibold">Mastering Studio</h1>
         <p className="mt-1 text-sm text-fg-muted">
           Now {fmt(inLufs)} LUFS integrated, true peak {fmt(report?.peaks.true_peak_dbtp, 2)} dBTP.
@@ -177,11 +177,11 @@ export default function MasterPage({ params }: { params: { id: string } }) {
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {[...(picked && !picked.slug && !picked.id ? [picked] : []), ...profiles.mine, ...profiles.builtin].map((p) => (
             <div key={key(p)} className={cn('flex flex-col rounded-lg border p-3 text-left',
-              picked && key(picked) === key(p) ? 'border-amber bg-amber/10' : 'border-ink-500')}>
+              picked && key(picked) === key(p) ? 'border-brand bg-brand/10' : 'border-ink-500')}>
               <button onClick={() => apply(p)} className="flex-1 text-left" aria-pressed={!!picked && key(picked) === key(p)}>
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="font-semibold">{p.name}</span>
-                  <span className="font-mono text-xs text-amber">{fmt(p.target_lufs)} LUFS</span>
+                  <span className="font-mono text-xs text-brand">{fmt(p.target_lufs)} LUFS</span>
                 </div>
                 <p className="mt-1 text-xs text-fg-muted">{p.note ?? (p.id ? 'Your profile' : '')}</p>
               </button>
@@ -235,7 +235,7 @@ export default function MasterPage({ params }: { params: { id: string } }) {
           <ul className="divide-y divide-ink-600">
             {masters.map((m) => (
               <li key={m.id} className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
-                <Link href={`/files/${m.id}`} className="min-w-0 truncate hover:text-amber">{m.original_filename}</Link>
+                <Link href={`/files/${m.id}`} className="min-w-0 truncate hover:text-brand">{m.original_filename}</Link>
                 <span className="flex items-center gap-3">
                   <span className="font-mono text-xs text-fg-faint">{new Date(m.created_at).toLocaleString()}</span>
                   <DownloadButton fileId={m.id} label="Download" />
@@ -272,11 +272,11 @@ function MasterSummary({ r, sourceId, sourceLufs }: { r: MasterResult; sourceId:
   return (
     <div className="mt-5 flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-3">
-        <span className={cn('text-sm font-semibold', m.passed ? 'text-amber' : 'text-red-300')}>
+        <span className={cn('text-sm font-semibold', m.passed ? 'text-brand' : 'text-red-300')}>
           {m.passed ? 'Master measured and validated' : 'Master saved, but not every check passed'}
         </span>
         <DownloadButton fileId={r.master_file_id} primary label="Download WAV (32-bit float)" />
-        <Link href={`/files/${r.master_file_id}`} className="text-sm underline hover:text-amber">Open the master</Link>
+        <Link href={`/files/${r.master_file_id}`} className="text-sm underline hover:text-brand">Open the master</Link>
       </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Integrated loudness" value={`${fmt(m.achieved_lufs, 1)} LUFS`} sub={`target ${fmt(m.target_lufs, 1)}, mix was ${fmt(m.input_lufs, 1)}`} ok={m.checks.target_reached} />
@@ -285,7 +285,7 @@ function MasterSummary({ r, sourceId, sourceLufs }: { r: MasterResult; sourceId:
           sub={`max · ${fmt(m.limiter.mean_gain_reduction_db, 1)} dB average · over 1 dB ${Math.round(m.limiter.share_over_1db * 100)}% of the time`} />
         <Stat label="Loudness range" value={`${fmt(m.loudness_range_lu, 1)} LU`} sub={`found in ${m.iterations.length} measured pass${m.iterations.length > 1 ? 'es' : ''}`} />
       </div>
-      {m.warnings.map((w, i) => <p key={i} className="text-sm text-amber">{w}</p>)}
+      {m.warnings.map((w, i) => <p key={i} className="text-sm text-brand">{w}</p>)}
       <ul className="grid gap-1 text-sm sm:grid-cols-2">
         {checks.map(([k, ok]) => <li key={k} className={ok ? 'text-fg-muted' : 'text-red-300'}>{ok ? '✓' : '✗'} {k}</li>)}
       </ul>

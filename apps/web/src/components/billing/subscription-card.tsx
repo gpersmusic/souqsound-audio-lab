@@ -42,7 +42,7 @@ export function SubscriptionCard() {
     <Card>
       <CardHeader title="Abonnement" />
       {error && <p className="text-sm text-red-300">{error}</p>}
-      {success && <p className="mb-3 text-sm text-amber">Paiement reçu. Ton offre s’active dès que Stripe le confirme, en général en quelques secondes : recharge la page si besoin.</p>}
+      {success && <p className="mb-3 text-sm text-brand">Paiement reçu. Ton offre s’active dès que Stripe le confirme, en général en quelques secondes : recharge la page si besoin.</p>}
       {!me ? <p className="text-sm text-fg-muted">Chargement…</p> : (
         <div className="flex flex-col gap-4 text-sm">
           <dl className="grid grid-cols-[160px_1fr] gap-y-2">
@@ -64,7 +64,7 @@ export function SubscriptionCard() {
           <div className="flex flex-wrap gap-3">
             {me.has_customer && me.payments_open && <Button variant="outline" disabled={busy} onClick={() => void portal()}>Gérer mon abonnement (carte, offre, résiliation)</Button>}
             {me.plan === 'free' && pending && me.payments_open && <Button onClick={() => void startCheckout(pending).catch((e) => setError(e.message))}>Reprendre le paiement</Button>}
-            {me.plan === 'free' && <Link href="/#offres" className="inline-flex min-h-[40px] items-center rounded-lg border border-amber px-4 font-semibold text-amber hover:bg-amber/10">Voir les offres</Link>}
+            {me.plan === 'free' && <Link href="/#offres" className="inline-flex min-h-[40px] items-center rounded-lg border border-brand px-4 font-semibold text-brand hover:bg-brand/10">Voir les offres</Link>}
           </div>
         </div>
       )}

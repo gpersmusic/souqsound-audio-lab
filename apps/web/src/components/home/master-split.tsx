@@ -55,14 +55,14 @@ export function MasterSplit() {
             <clipPath id="ms-left"><rect x="0" y="0" width={x} height={H} /></clipPath>
             <clipPath id="ms-right"><rect x={x} y="0" width={W - x} height={H} /></clipPath>
           </defs>
-          <g clipPath="url(#ms-left)" className="fill-[#6E9BD8] motion-safe:animate-[ms-grow_900ms_ease-out_both] origin-center">
+          <g clipPath="url(#ms-left)" className="fill-[#7FA7E0] motion-safe:animate-[ms-grow_900ms_ease-out_both] origin-center">
             {BARS.map((b, i) => bar(b.mix, i))}
           </g>
-          <g clipPath="url(#ms-right)" className="fill-amber motion-safe:animate-[ms-grow_900ms_ease-out_both] origin-center">
+          <g clipPath="url(#ms-right)" className="fill-brand motion-safe:animate-[ms-grow_900ms_ease-out_both] origin-center">
             {BARS.map((b, i) => bar(b.master, i))}
           </g>
           {[MID - CEIL * MID, MID + CEIL * MID].map((y) => (
-            <line key={y} x1={x} x2={W} y1={y} y2={y} stroke="#F3D9A4" strokeWidth="1" strokeDasharray="6 6" vectorEffect="non-scaling-stroke" opacity="0.7" />
+            <line key={y} x1={x} x2={W} y1={y} y2={y} stroke="#BDF2D8" strokeWidth="1" strokeDasharray="6 6" vectorEffect="non-scaling-stroke" opacity="0.7" />
           ))}
           <line x1={x} x2={x} y1="0" y2={H} stroke="#EDEDED" strokeWidth="2" vectorEffect="non-scaling-stroke" />
         </svg>
@@ -73,11 +73,11 @@ export function MasterSplit() {
             if (e.key === 'ArrowRight') setSplit((s) => Math.min(0.98, s + 0.05))
           }}
           style={{ left: `${split * 100}%` }}
-          className="absolute top-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-fg bg-ink text-fg shadow-[0_0_0_6px_rgba(11,11,12,0.6)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber">
+          className="absolute top-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-fg bg-ink text-fg shadow-[0_0_0_6px_rgba(7,16,12,0.6)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">
           <svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><path d="M6 1 1 6l5 5M12 1l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </div>
-        <span className="pointer-events-none absolute left-3 top-2 bg-ink-800 px-1.5 text-sm font-medium text-[#9DBDEA]">Ton mix</span>
-        <span className="pointer-events-none absolute right-3 top-2 bg-ink-800 px-1.5 text-sm font-medium text-amber">Masterisé</span>
+        <span className="pointer-events-none absolute left-3 top-2 bg-ink-800 px-1.5 text-sm font-medium text-[#A9C6EE]">Ton mix</span>
+        <span className="pointer-events-none absolute right-3 top-2 bg-ink-800 px-1.5 text-sm font-medium text-brand">Masterisé</span>
       </div>
       <figcaption className="mt-3 text-xs text-fg-faint">
         Fais glisser la poignée. Illustration : le master monte le volume et garde les crêtes sous le plafond en pointillés.

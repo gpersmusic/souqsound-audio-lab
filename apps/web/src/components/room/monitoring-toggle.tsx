@@ -16,8 +16,8 @@ export function MonitoringToggle({ className }: { className?: string }) {
       onClick={() => saveMonitoring({ ...m, enabled: !m.enabled })}
       title={`Room correction: ${m.name}. Listening only, never applied to files.`}
       className={cn('flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs',
-        m.enabled ? 'border-amber text-amber' : 'border-ink-500 text-fg-muted hover:text-fg', className)}>
-      <span className={cn('h-2 w-2 shrink-0 rounded-full', m.enabled ? 'bg-amber' : 'bg-ink-500')} />
+        m.enabled ? 'border-brand text-brand' : 'border-ink-500 text-fg-muted hover:text-fg', className)}>
+      <span className={cn('h-2 w-2 shrink-0 rounded-full', m.enabled ? 'bg-brand' : 'bg-ink-500')} />
       <span className="min-w-0">
         <span className="block font-semibold">Room correction {m.enabled ? 'on' : 'off'}</span>
         <span className="block truncate text-fg-faint">{m.name}</span>

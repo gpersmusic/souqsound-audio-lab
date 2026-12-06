@@ -49,7 +49,7 @@ export default function MasteringPage() {
                   </div>
                 </div>
                 <Link href={`/files/${r.id}/master`}
-                  className="inline-flex min-h-[40px] items-center rounded-lg border border-amber px-4 text-sm font-semibold text-amber hover:bg-amber/10">
+                  className="inline-flex min-h-[40px] items-center rounded-lg border border-brand px-4 text-sm font-semibold text-brand hover:bg-brand/10">
                   Master
                 </Link>
               </li>

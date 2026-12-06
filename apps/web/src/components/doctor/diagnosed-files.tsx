@@ -47,7 +47,7 @@ export function DiagnosedFiles({ target }: { target: 'file' | 'correct' }) {
           return (
             <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
               <div className="min-w-0">
-                <Link href={linkTo(r.audio_file_id)} className="font-medium hover:text-amber">{r.audio_files?.original_filename ?? 'File'}</Link>
+                <Link href={linkTo(r.audio_file_id)} className="font-medium hover:text-brand">{r.audio_files?.original_filename ?? 'File'}</Link>
                 <div className="text-xs text-fg-faint">{r.audio_files?.role === 'render' ? 'processed render · ' : ''}analysed {new Date(r.created_at).toLocaleString()}</div>
               </div>
               <span className="text-sm text-fg-muted">

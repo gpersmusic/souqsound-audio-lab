@@ -110,60 +110,82 @@ export default function Home() {
 
   return (
     <div lang="fr" className="min-h-screen">
-      <header className="sticky top-0 z-20 border-b border-ink-700/80 bg-ink/85 backdrop-blur">
-        <div className="mx-auto flex max-w-[1180px] items-center justify-between gap-4 px-5 py-3.5">
-          <Link href="/" className="whitespace-nowrap font-display text-base font-bold sm:text-lg">souqsound <span className="text-amber">AUDIO LAB</span></Link>
-          <nav aria-label="Accueil" className="flex items-center gap-1 text-sm sm:gap-5">
-            <a href="#etapes" className="hidden text-fg-muted hover:text-fg sm:inline">Comment ça marche</a>
-            <a href="#offres" className="hidden text-fg-muted hover:text-fg sm:inline">Offres</a>
-            <a href="#questions" className="hidden text-fg-muted hover:text-fg md:inline">Questions</a>
-            {signedIn
-              ? <Link href="/dashboard" className="rounded-lg bg-amber px-4 py-2 font-semibold text-ink hover:bg-[#FFC35C]">Ouvrir le studio</Link>
-              : (
-                <>
-                  <Link href="/login" className="whitespace-nowrap rounded-lg px-2 py-2 text-fg-muted hover:text-fg sm:px-3">Connexion</Link>
-                  <a href="#inscription" onClick={() => setChoice('free')} className="whitespace-nowrap rounded-lg bg-amber px-3 py-2 font-semibold text-ink hover:bg-[#FFC35C] sm:px-4"><span className="sm:hidden">Essayer</span><span className="hidden sm:inline">Essayer gratuitement</span></a>
-                </>
-              )}
-          </nav>
-        </div>
-      </header>
+      <div className="relative overflow-hidden">
+        {/* the glow: a green light behind the headline, with faint concentric rings like a speaker cone */}
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[980px]
+          bg-[radial-gradient(ellipse_60%_55%_at_50%_30%,rgba(15,122,82,0.55),rgba(7,16,12,0)_70%),repeating-radial-gradient(circle_at_50%_30%,rgba(189,242,216,0.06)_0,rgba(189,242,216,0.06)_1px,transparent_1px,transparent_84px)]
+          [mask-image:radial-gradient(ellipse_70%_60%_at_50%_30%,#000_40%,transparent_80%)]" />
 
-      <section className="mx-auto max-w-[1180px] px-5 pb-20 pt-14 md:pt-20">
-        <div className="grid items-end gap-8 md:grid-cols-[1.25fr_1fr]">
-          <h1 className="font-display text-[2.6rem] font-semibold leading-[1.02] tracking-[-0.02em] md:text-[4.4rem]">
+        <header className="sticky top-0 z-20">
+          <div className="mx-auto mt-3 flex max-w-[1180px] items-center justify-between gap-4 mx-3 rounded-full border border-white/10 bg-ink/60 py-2 pl-3 pr-2 backdrop-blur-md sm:mx-5 sm:py-2.5 sm:pl-5 sm:pr-3 lg:mx-auto">
+            <Link href="/" className="flex items-center gap-2 whitespace-nowrap font-display text-base font-bold sm:text-lg">
+              <span aria-hidden="true" className="flex h-6 w-6 items-center justify-center rounded-md bg-brand">
+                <svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 8V6M5 11V3M8 9.5v-5M11 8V6" stroke="#07100C" strokeWidth="1.8" strokeLinecap="round" /></svg>
+              </span>
+              <span className="hidden min-[420px]:inline">souqsound</span> <span className="text-brand">audio lab</span>
+            </Link>
+            <nav aria-label="Accueil" className="flex items-center gap-1 text-sm sm:gap-6">
+              <a href="#etapes" className="hidden text-fg-muted hover:text-fg md:inline">Comment ça marche</a>
+              <a href="#offres" className="hidden text-fg-muted hover:text-fg sm:inline">Offres</a>
+              <a href="#questions" className="hidden text-fg-muted hover:text-fg lg:inline">Questions</a>
+              {signedIn
+                ? <Link href="/dashboard" className="whitespace-nowrap rounded-full bg-fg px-4 py-2 font-semibold text-ink hover:bg-white">Ouvrir le studio</Link>
+                : (
+                  <>
+                    <Link href="/login" className="whitespace-nowrap rounded-full border border-white/15 px-3 py-1.5 text-fg hover:bg-white/5 sm:px-4">Connexion</Link>
+                    <a href="#inscription" onClick={() => setChoice('free')} className="whitespace-nowrap rounded-full bg-fg px-3 py-1.5 font-semibold text-ink hover:bg-white sm:px-4">
+                      <span className="sm:hidden">Essayer</span><span className="hidden sm:inline">Essayer gratuitement</span>
+                    </a>
+                  </>
+                )}
+            </nav>
+          </div>
+        </header>
+
+        <section className="relative mx-auto max-w-[1180px] px-5 pb-24 pt-20 text-center md:pt-28">
+          <a href="#etapes" className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-fg-muted hover:text-fg">
+            <span className="rounded-full bg-brand px-2 py-0.5 font-semibold text-ink">Nouveau</span>
+            Calibration de la pièce
+          </a>
+          <h1 className="mx-auto mt-7 max-w-4xl font-serif text-[3.1rem] leading-[0.98] tracking-[-0.02em] text-fg md:text-[5.6rem]">
             Ton mix entre.<br />Un master prêt pour les plateformes sort.
           </h1>
-          <div className="md:pb-2">
-            <p className="text-lg leading-relaxed text-fg-muted">
-              Analyse, corrections et mastering dans ton navigateur. Chaque mesure est réelle, chaque traitement est
-              vérifié, et ton fichier d’origine n’est jamais touché.
-            </p>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <a href="#inscription" onClick={() => setChoice('free')}
-                className="rounded-lg bg-amber px-5 py-3 font-semibold text-ink hover:bg-[#FFC35C]">Essayer gratuitement</a>
-              <a href="#offres" className="rounded-lg border border-ink-500 px-5 py-3 hover:bg-ink-700">Voir les offres</a>
+          <p className="mx-auto mt-6 max-w-xl text-lg leading-relaxed text-fg-muted">
+            Analyse, corrections et mastering dans ton navigateur. Chaque mesure est réelle, chaque traitement est
+            vérifié, et ton fichier d’origine n’est jamais touché.
+          </p>
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <a href="#inscription" onClick={() => setChoice('free')}
+              className="rounded-full bg-fg px-6 py-3 font-semibold text-ink hover:bg-white">Essayer gratuitement</a>
+            <a href="#offres" className="rounded-full border border-white/15 bg-white/5 px-6 py-3 hover:bg-white/10">Voir les offres</a>
+          </div>
+
+          <div className="relative mx-auto mt-16 max-w-[1080px] rounded-[22px] bg-[linear-gradient(135deg,#1FA971_0%,#0C3B2A_45%,#16825A_100%)] p-[1px] text-left shadow-[0_40px_120px_-30px_rgba(31,169,113,0.55)]">
+            <div className="overflow-hidden rounded-[21px] bg-ink-800">
+              <div className="flex items-center gap-3 border-b border-ink-600 px-4 py-3">
+                <span aria-hidden="true" className="flex gap-1.5"><i className="h-3 w-3 rounded-full bg-[#FF5F57]" /><i className="h-3 w-3 rounded-full bg-[#FEBC2E]" /><i className="h-3 w-3 rounded-full bg-[#28C840]" /></span>
+                <span className="text-sm font-medium">Mastering Studio</span>
+                <span className="ml-auto hidden rounded-full border border-brand/40 bg-brand-deep px-2.5 py-0.5 text-xs text-brand sm:inline">Profil Pop, cible -11 LUFS</span>
+              </div>
+              <div className="p-4 md:p-6"><MasterSplit /></div>
             </div>
           </div>
-        </div>
-        <div className="mt-12 rounded-2xl border border-ink-600 bg-ink-800 p-4 md:p-6">
-          <MasterSplit />
-        </div>
-        <ul className="mt-6 grid gap-x-8 gap-y-2 text-sm text-fg-muted sm:grid-cols-3">
-          <li><span className="font-semibold text-fg">Ta cible de volume.</span> Atteinte à 0,1 LU près.</li>
-          <li><span className="font-semibold text-fg">True peak respecté.</span> Mesuré à nouveau sur le fichier final.</li>
-          <li><span className="font-semibold text-fg">Original intact.</span> Chaque traitement crée un nouveau fichier.</li>
-        </ul>
-      </section>
+          <ul className="mx-auto mt-10 grid max-w-[1080px] gap-x-8 gap-y-2 text-left text-sm text-fg-muted sm:grid-cols-3">
+            <li><span className="font-semibold text-fg">Ta cible de volume.</span> Atteinte à 0,1 LU près.</li>
+            <li><span className="font-semibold text-fg">True peak respecté.</span> Mesuré à nouveau sur le fichier final.</li>
+            <li><span className="font-semibold text-fg">Original intact.</span> Chaque traitement crée un nouveau fichier.</li>
+          </ul>
+        </section>
+      </div>
 
       <section id="etapes" className="scroll-mt-20 border-y border-ink-700 bg-ink-800/60">
         <div className="mx-auto max-w-[1180px] px-5 py-20">
-          <h2 className="max-w-2xl font-display text-3xl font-semibold tracking-[-0.01em] md:text-4xl">Du mix au master, en cinq étapes</h2>
+          <h2 className="max-w-2xl font-serif text-4xl leading-tight md:text-5xl">Du mix au master, en cinq étapes</h2>
           <ol className="mt-10 grid gap-8 md:grid-cols-5 md:gap-5">
             {STEPS.map(([t, d], i) => (
               <li key={t} className="relative md:pt-10">
                 <div className="flex items-center gap-3 md:absolute md:inset-x-0 md:top-0">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-amber font-display text-sm font-semibold text-amber">{i + 1}</span>
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-brand font-display text-sm font-semibold text-brand">{i + 1}</span>
                   {i < STEPS.length - 1 && <span aria-hidden="true" className="hidden h-px flex-1 bg-ink-500 md:block" />}
                 </div>
                 <h3 className="mt-3 font-display text-lg font-semibold md:mt-0">{t}</h3>
@@ -193,13 +215,13 @@ export default function Home() {
       <section id="offres" className="mx-auto max-w-[1180px] scroll-mt-20 px-5 py-20">
         <div className="flex flex-wrap items-end justify-between gap-5">
           <div>
-            <h2 className="font-display text-3xl font-semibold tracking-[-0.01em] md:text-4xl">Choisis ton offre</h2>
+            <h2 className="font-serif text-4xl leading-tight md:text-5xl">Choisis ton offre</h2>
             <p className="mt-2 text-fg-muted">Prix TTC, sans engagement en mensuel.</p>
           </div>
           <div role="radiogroup" aria-label="Facturation" className="flex rounded-full border border-ink-500 p-1 text-sm">
             {(['month', 'year'] as const).map((i) => (
               <button key={i} role="radio" aria-checked={interval === i} onClick={() => setInterval_(i)}
-                className={cn('rounded-full px-4 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber',
+                className={cn('rounded-full px-4 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand',
                   interval === i ? 'bg-fg font-semibold text-ink' : 'text-fg-muted hover:text-fg')}>
                 {i === 'month' ? 'Mensuel' : 'Annuel, 2 mois offerts'}
               </button>
@@ -215,9 +237,9 @@ export default function Home() {
               const featured = p.id === 'member'
               return (
                 <div key={p.id} className={cn('relative flex flex-col rounded-2xl border p-6',
-                  featured ? 'border-amber bg-amber-deep' : 'border-ink-600 bg-ink-800')}>
+                  featured ? 'border-brand/70 bg-[linear-gradient(180deg,#0F3A2A,#0C2A1F)] shadow-[0_30px_80px_-40px_rgba(61,220,151,0.6)]' : 'border-ink-600 bg-ink-800')}>
                   {featured && (
-                    <span className="absolute -top-3 left-6 rounded-full bg-amber px-3 py-0.5 text-xs font-semibold text-ink">Abonnés Souqsound</span>
+                    <span className="absolute -top-3 left-6 rounded-full bg-brand px-3 py-0.5 text-xs font-semibold text-ink">Abonnés Souqsound</span>
                   )}
                   <h3 className="font-display text-xl font-semibold">{p.name}</h3>
                   <p className="mt-1 min-h-[2.5rem] text-sm text-fg-muted">{BLURB[p.id]}</p>
@@ -231,12 +253,12 @@ export default function Home() {
                   <ul className="mt-5 flex flex-1 flex-col gap-2.5 text-sm">
                     {perks(p).map((x) => (
                       <li key={x} className="flex gap-2.5">
-                        <svg className="mt-0.5 shrink-0 text-amber" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                        <svg className="mt-0.5 shrink-0 text-brand" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
                         {x}
                       </li>
                     ))}
                   </ul>
-                  <Button className="mt-6" variant={featured ? 'primary' : 'outline'} onClick={() => pick(p.id)}>
+                  <Button className="mt-6 rounded-full" variant={featured ? 'primary' : 'outline'} onClick={() => pick(p.id)}>
                     {p.id === 'free' ? 'Commencer gratuitement' : open ? `Choisir ${p.name}` : 'Bientôt disponible'}
                   </Button>
                 </div>
@@ -252,7 +274,7 @@ export default function Home() {
       <section id="inscription" className="scroll-mt-20 border-t border-ink-700 bg-ink-800/60">
         <div className="mx-auto grid max-w-[1180px] gap-10 px-5 py-20 md:grid-cols-2">
           <div>
-            <h2 className="font-display text-3xl font-semibold tracking-[-0.01em] md:text-4xl">
+            <h2 className="font-serif text-4xl leading-tight md:text-5xl">
               {signedIn ? 'Ton abonnement' : 'Crée ton compte'}
             </h2>
             <p className="mt-3 max-w-md text-fg-muted">
@@ -266,8 +288,8 @@ export default function Home() {
                 <div className="mt-2 flex flex-wrap gap-2">
                   {plans.filter((p) => p.id === 'free' || open).map((p) => (
                     <button key={p.id} type="button" onClick={() => { setChoice(p.id); setMsg(null) }} aria-pressed={choice === p.id}
-                      className={cn('rounded-full border px-4 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber',
-                        choice === p.id ? 'border-amber bg-amber-deep text-amber' : 'border-ink-500 text-fg-muted hover:text-fg')}>
+                      className={cn('rounded-full border px-4 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand',
+                        choice === p.id ? 'border-brand bg-brand-deep text-brand' : 'border-ink-500 text-fg-muted hover:text-fg')}>
                       {p.name}{price(p) > 0 && <span className="ml-1.5 text-fg-faint">{euros(price(p))}</span>}
                     </button>
                   ))}
@@ -293,23 +315,23 @@ export default function Home() {
                 <span className="text-xs text-fg-faint">Tu le trouves dans ton espace de distribution Souqsound.</span>
               </label>
             )}
-            {msg && <p role="alert" className={msg.kind === 'error' ? 'text-sm text-red-300' : 'text-sm text-amber'}>{msg.text}</p>}
-            <Button type="submit" disabled={busy || signedIn === null} className="min-h-[46px]">
+            {msg && <p role="alert" className={msg.kind === 'error' ? 'text-sm text-red-300' : 'text-sm text-brand'}>{msg.text}</p>}
+            <Button type="submit" disabled={busy || signedIn === null} className="min-h-[46px] rounded-full">
               {busy ? 'Un instant…' : paid && open ? (signedIn ? 'Continuer vers le paiement' : 'Créer mon compte et payer') : signedIn ? 'Ouvrir le studio' : 'Créer mon compte gratuit'}
             </Button>
-            {!signedIn && <p className="text-sm text-fg-muted">Déjà inscrit ? <Link href="/login" className="text-amber underline underline-offset-2">Se connecter</Link></p>}
+            {!signedIn && <p className="text-sm text-fg-muted">Déjà inscrit ? <Link href="/login" className="text-brand underline underline-offset-2">Se connecter</Link></p>}
           </form>
         </div>
       </section>
 
       <section id="questions" className="mx-auto max-w-[820px] scroll-mt-20 px-5 py-20">
-        <h2 className="font-display text-3xl font-semibold tracking-[-0.01em] md:text-4xl">Questions fréquentes</h2>
+        <h2 className="font-serif text-4xl leading-tight md:text-5xl">Questions fréquentes</h2>
         <div className="mt-8 divide-y divide-ink-600 border-y border-ink-600">
           {FAQ.map(([q, a]) => (
             <details key={q} className="group py-1">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded py-4 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber [&::-webkit-details-marker]:hidden">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded py-4 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand [&::-webkit-details-marker]:hidden">
                 {q}
-                <span aria-hidden="true" className="text-xl leading-none text-amber transition-transform group-open:rotate-45">+</span>
+                <span aria-hidden="true" className="text-xl leading-none text-brand transition-transform group-open:rotate-45">+</span>
               </summary>
               <p className="pb-5 pr-8 leading-relaxed text-fg-muted">{a}</p>
             </details>
@@ -319,7 +341,7 @@ export default function Home() {
 
       <footer className="border-t border-ink-700">
         <div className="mx-auto flex max-w-[1180px] flex-wrap items-center justify-between gap-3 px-5 py-8 text-sm text-fg-faint">
-          <span className="font-display font-semibold text-fg-muted">souqsound <span className="text-amber">AUDIO LAB</span></span>
+          <span className="font-display font-semibold text-fg-muted">souqsound <span className="text-brand">audio lab</span></span>
           <span>souqsoundlab.com</span>
         </div>
       </footer>
@@ -335,7 +357,7 @@ function PendingResume({ signedIn }: { signedIn: boolean | null }) {
   useEffect(() => { if (signedIn) setP(readPending()) }, [signedIn])
   if (!p) return null
   return (
-    <div className="fixed inset-x-0 bottom-0 border-t border-amber bg-ink-800 px-5 py-3">
+    <div className="fixed inset-x-0 bottom-0 border-t border-brand bg-ink-800 px-5 py-3">
       <div className="mx-auto flex max-w-[1180px] flex-wrap items-center justify-between gap-3 text-sm">
         <span>{error ?? 'Tu avais choisi une offre payante. Reprendre le paiement ?'}</span>
         <Button onClick={() => void startCheckout(p).catch((e) => setError(e.message))}>Continuer vers le paiement</Button>

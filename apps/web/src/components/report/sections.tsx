@@ -5,7 +5,7 @@ export function Metric({ label, value, unit, note, warn }: { label: string; valu
   return (
     <div className="card flex min-w-0 flex-col gap-1.5 p-4">
       <div className="label">{label}</div>
-      <div className={cn('font-mono text-2xl', warn ? 'text-amber' : 'text-fg')}>
+      <div className={cn('font-mono text-2xl', warn ? 'text-warn' : 'text-fg')}>
         {value}{unit && <span className="ml-1.5 text-xs text-fg-faint">{unit}</span>}
       </div>
       {note && <div className="text-xs text-fg-faint">{note}</div>}
@@ -28,7 +28,7 @@ export function MetricGrid({ r }: { r: Report }) {
 }
 
 const SEV: Record<Finding['severity'], string> = {
-  high: 'bg-amber text-ink', medium: 'bg-[#E0B96A] text-ink', low: 'bg-ink-500 text-fg', info: 'bg-ink-600 text-fg-muted',
+  high: 'bg-warn text-ink', medium: 'bg-[#E0B96A] text-ink', low: 'bg-ink-500 text-fg', info: 'bg-ink-600 text-fg-muted',
 }
 
 export function Findings({ findings }: { findings: Finding[] }) {
@@ -44,7 +44,7 @@ export function Findings({ findings }: { findings: Finding[] }) {
             <div className="text-sm font-semibold">{f.title}</div>
             <p className="mt-1 text-sm leading-relaxed text-fg-muted">{f.detail}</p>
             {f.measured !== undefined && (
-              <div className="mt-1.5 font-mono text-xs text-amber-soft">
+              <div className="mt-1.5 font-mono text-xs text-brand-soft">
                 measured {typeof f.measured === 'number' && !Number.isInteger(f.measured) ? fmt(f.measured, 2) : f.measured} {f.unit}
                 {f.threshold !== undefined && ` · threshold ${fmt(f.threshold, 1)} ${f.unit ?? ''}`}
               </div>
@@ -71,7 +71,7 @@ export function TonalBalance({ r }: { r: Report }) {
         return (
           <div key={k} className="grid grid-cols-[150px_minmax(0,1fr)_70px] items-center gap-3 text-sm">
             <span className="text-fg-muted">{TONAL[k] ?? k} <span className="text-[11px] text-fg-faint">{v.range_hz[0]}–{v.range_hz[1] >= 1000 ? `${v.range_hz[1] / 1000}k` : v.range_hz[1]}</span></span>
-            <div className="h-2 rounded bg-ink-600"><div className="h-2 rounded bg-amber/85" style={{ width: `${w}%` }} /></div>
+            <div className="h-2 rounded bg-ink-600"><div className="h-2 rounded bg-brand/85" style={{ width: `${w}%` }} /></div>
             <span className="text-right font-mono">{fmt(v.share_db)} dB</span>
           </div>
         )

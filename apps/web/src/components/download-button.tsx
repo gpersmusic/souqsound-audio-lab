@@ -29,7 +29,7 @@ export function DownloadButton({ fileId, label = 'Download WAV', primary = false
     <span className="inline-flex flex-col">
       <button onClick={() => void go()} disabled={busy}
         className={cn('inline-flex min-h-[40px] items-center gap-2 rounded-lg px-4 text-sm disabled:opacity-50',
-          primary ? 'bg-amber font-semibold text-ink hover:bg-[#FFC35C]' : 'border border-ink-500 hover:bg-ink-700')}>
+          primary ? 'bg-brand font-semibold text-ink hover:bg-[#6BE8B1]' : 'border border-ink-500 hover:bg-ink-700')}>
         <Download size={16} />{busy ? 'Preparing…' : label}
       </button>
       {error && <span className="mt-1 text-xs text-red-300">{error}</span>}

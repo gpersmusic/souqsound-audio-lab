@@ -21,7 +21,7 @@ export default async function Dashboard() {
           <div className="label">Dashboard</div>
           <h1 className="mt-1 font-display text-3xl font-semibold">Your projects</h1>
         </div>
-        <Link href="/projects/new" className="rounded-lg bg-amber px-4 py-3 text-sm font-semibold text-ink hover:bg-[#FFC35C]">+ New project</Link>
+        <Link href="/projects/new" className="rounded-lg bg-brand px-4 py-3 text-sm font-semibold text-ink hover:bg-[#6BE8B1]">+ New project</Link>
       </div>
 
       {error && (
@@ -37,7 +37,7 @@ export default async function Dashboard() {
             <ul className="divide-y divide-ink-600">
               {projects.map((p) => (
                 <li key={p.id}>
-                  <Link href={`/projects/${p.id}`} className="flex items-center justify-between gap-3 py-3 hover:text-amber">
+                  <Link href={`/projects/${p.id}`} className="flex items-center justify-between gap-3 py-3 hover:text-brand">
                     <span className="font-medium">{p.name}</span>
                     <span className="text-xs text-fg-faint">
                       {(p.audio_files as unknown as { count: number }[])?.[0]?.count ?? 0} files
@@ -58,12 +58,12 @@ export default async function Dashboard() {
                 const f = r.audio_files as unknown as { original_filename: string; duration_seconds: number } | null
                 return (
                   <li key={r.id}>
-                    <Link href={`/files/${r.audio_file_id}`} className="flex items-center justify-between gap-3 py-3 hover:text-amber">
+                    <Link href={`/files/${r.audio_file_id}`} className="flex items-center justify-between gap-3 py-3 hover:text-brand">
                       <span className="min-w-0">
                         <span className="block truncate font-medium">{f?.original_filename}</span>
                         <span className="text-xs text-fg-faint">{fmtDuration(f?.duration_seconds)} · {r.finding_count} {r.finding_count === 1 ? "finding" : "findings"}</span>
                       </span>
-                      <span className="whitespace-nowrap font-mono text-sm text-amber">{fmt(r.integrated_lufs)} LUFS</span>
+                      <span className="whitespace-nowrap font-mono text-sm text-brand">{fmt(r.integrated_lufs)} LUFS</span>
                     </Link>
                   </li>
                 )

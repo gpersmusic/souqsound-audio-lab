@@ -19,7 +19,7 @@ function ParamControl({ name, spec, value, onChange }: {
   return (
     <div className="grid grid-cols-[110px_minmax(0,1fr)_96px] items-center gap-3 text-sm">
       <label htmlFor={id} className="text-fg-muted">{spec.label || name}</label>
-      <input type="range" aria-label={spec.label || name} className="accent-amber"
+      <input type="range" aria-label={spec.label || name} className="accent-brand"
         min={toSlider(spec.min)} max={toSlider(spec.max)} step={step} value={toSlider(value)}
         onChange={(e) => onChange(clamp(fromSlider(Number(e.target.value)), spec))} />
       <div className="flex items-center gap-1">
@@ -72,7 +72,7 @@ export function ChainEditor({ chain, specs, onChange }: {
               </div>
               <div className="flex items-center gap-1">
                 <label className="mr-2 flex items-center gap-1.5 text-xs text-fg-muted">
-                  <input type="checkbox" className="accent-amber" checked={m.bypass} onChange={(e) => set(i, { ...m, bypass: e.target.checked })} />
+                  <input type="checkbox" className="accent-brand" checked={m.bypass} onChange={(e) => set(i, { ...m, bypass: e.target.checked })} />
                   Bypass
                 </label>
                 <button aria-label="Move up" className="rounded p-1 hover:bg-ink-700" onClick={() => move(i, -1)}><ArrowUp size={14} /></button>

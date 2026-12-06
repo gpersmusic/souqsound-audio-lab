@@ -48,7 +48,7 @@ export default function ProjectPage({ params }: { params: { id: string } }) {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <Link href="/dashboard" className="label hover:text-amber">← Projects</Link>
+        <Link href="/dashboard" className="label hover:text-brand">← Projects</Link>
         <h1 className="mt-1 font-display text-3xl font-semibold">{project.name}</h1>
         {project.genre && <div className="mt-1 text-sm text-fg-muted">{project.genre}</div>}
       </div>
@@ -64,14 +64,14 @@ export default function ProjectPage({ params }: { params: { id: string } }) {
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0">
                     {job?.status === 'succeeded'
-                      ? <Link href={`/files/${f.id}`} className="font-medium hover:text-amber">{f.original_filename}</Link>
+                      ? <Link href={`/files/${f.id}`} className="font-medium hover:text-brand">{f.original_filename}</Link>
                       : <span className="font-medium">{f.original_filename}</span>}
                     <div className="font-mono text-xs text-fg-faint">
                       {f.role === 'render' && 'processed · '}{f.role === 'master' && 'master · '}{f.status === 'rejected' ? 'rejected'
                         : `${f.format?.toUpperCase()} · ${f.bit_depth ? `${f.bit_depth}-bit · ` : ''}${(f.sample_rate ?? 0) / 1000} kHz · ${f.channels === 1 ? 'mono' : 'stereo'} · ${fmtDuration(f.duration_seconds)} · ${fmtBytes(f.size_bytes)}`}
                     </div>
                   </div>
-                  <span className={`text-sm ${job?.status === 'failed' || f.status === 'rejected' ? 'text-red-300' : job?.status === 'succeeded' ? 'text-amber' : 'text-fg-muted'}`}>
+                  <span className={`text-sm ${job?.status === 'failed' || f.status === 'rejected' ? 'text-red-300' : job?.status === 'succeeded' ? 'text-brand' : 'text-fg-muted'}`}>
                     {f.status === 'rejected' ? 'Rejected'
                       : !job ? '—'
                       : job.status === 'succeeded' ? 'Analysis ready'

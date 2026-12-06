@@ -34,7 +34,7 @@ export default function LoginPage() {
     <main className="flex min-h-screen items-center justify-center px-5">
       <div className="w-full max-w-sm">
         <div className="mb-8 text-center">
-          <div className="font-display text-2xl font-bold">souqsound <span className="text-amber">AUDIO LAB</span></div>
+          <div className="font-display text-2xl font-bold">souqsound <span className="text-brand">AUDIO LAB</span></div>
           <div className="mt-1 text-sm text-fg-faint">Your Studio. Your Sound. Your Master.</div>
         </div>
         <form onSubmit={submit} className="card flex flex-col gap-4 p-6">
@@ -47,10 +47,10 @@ export default function LoginPage() {
               value={password} onChange={(e) => setPassword(e.target.value)} />
           </label>
           {message && (
-            <p role="alert" className={message.kind === 'error' ? 'text-sm text-red-300' : 'text-sm text-amber-soft'}>{message.text}</p>
+            <p role="alert" className={message.kind === 'error' ? 'text-sm text-red-300' : 'text-sm text-brand-soft'}>{message.text}</p>
           )}
           <Button type="submit" disabled={busy}>{busy ? 'Please wait…' : mode === 'signin' ? 'Sign in' : 'Create account'}</Button>
-          <button type="button" className="text-sm text-fg-muted hover:text-amber"
+          <button type="button" className="text-sm text-fg-muted hover:text-brand"
             onClick={() => setMode(mode === 'signin' ? 'signup' : 'signin')}>
             {mode === 'signin' ? 'No account yet? Create one' : 'Already have an account? Sign in'}
           </button>

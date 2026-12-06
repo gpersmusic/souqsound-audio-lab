@@ -54,7 +54,7 @@ export function Uploader({ projectId, onUploaded, role = 'original' }: {
       onDragOver={(e) => { e.preventDefault(); setDrag(true) }}
       onDragLeave={() => setDrag(false)}
       onDrop={(e) => { e.preventDefault(); setDrag(false); start(e.dataTransfer.files) }}
-      className={`card flex flex-col gap-3 border-dashed p-6 ${drag ? 'border-amber bg-amber-deep' : 'border-ink-500'}`}
+      className={`card flex flex-col gap-3 border-dashed p-6 ${drag ? 'border-brand bg-brand-deep' : 'border-ink-500'}`}
     >
       <div className="label">{role === 'reference' ? 'Upload a reference track' : role === 'room_measurement' ? 'Upload a measurement' : 'Upload a mix'}</div>
       <div className="text-[15px]">Drop a WAV, AIFF, FLAC or MP3 here</div>
@@ -68,7 +68,7 @@ export function Uploader({ projectId, onUploaded, role = 'original' }: {
       </p>
       <div>
         <button type="button" onClick={() => input.current?.click()}
-          className="min-h-[44px] rounded-lg border border-amber px-4 text-sm text-amber hover:bg-amber-deep">
+          className="min-h-[44px] rounded-lg border border-brand px-4 text-sm text-brand hover:bg-brand-deep">
           Choose files
         </button>
         <input ref={input} type="file" accept={ACCEPT} multiple className="hidden" onChange={(e) => start(e.target.files)} />

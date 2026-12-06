@@ -40,8 +40,8 @@ export function WaveformPlayer({ fileId, onTime }: { fileId: string; onTime?: (t
           peaks: peaks.data,
           duration: peaks.duration_seconds,
           height: 128,
-          waveColor: '#8A6418',
-          progressColor: '#F5A524',
+          waveColor: '#1F6B4C',
+          progressColor: '#3DDC97',
           cursorColor: '#EDEDED',
           barWidth: 2,
           barGap: 1,
@@ -72,7 +72,7 @@ export function WaveformPlayer({ fileId, onTime }: { fileId: string; onTime?: (t
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-3">
         <button type="button" aria-label={playing ? 'Pause' : 'Play'} onClick={() => ws.current?.playPause()}
-          className="flex h-11 w-11 items-center justify-center rounded-full bg-amber text-ink hover:bg-[#FFC35C]">
+          className="flex h-11 w-11 items-center justify-center rounded-full bg-brand text-ink hover:bg-[#6BE8B1]">
           {playing ? <Pause size={18} /> : <Play size={18} className="ml-0.5" />}
         </button>
         <span className="font-mono text-sm">{fmtDuration(time)} / {fmtDuration(duration)}</span>

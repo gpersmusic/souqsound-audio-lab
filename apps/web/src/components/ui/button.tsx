@@ -3,11 +3,11 @@ import * as React from 'react'
 import { cn } from '@/lib/utils'
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 rounded-lg text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber disabled:pointer-events-none disabled:opacity-50 min-h-[40px] px-4',
+  'inline-flex items-center justify-center gap-2 rounded-lg text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:pointer-events-none disabled:opacity-50 min-h-[40px] px-4',
   {
     variants: {
       variant: {
-        primary: 'bg-amber text-ink font-semibold hover:bg-[#FFC35C]',
+        primary: 'bg-brand text-ink font-semibold hover:bg-[#6BE8B1]',
         outline: 'border border-ink-500 text-fg hover:bg-ink-700',
         ghost: 'text-fg-muted hover:bg-ink-700 hover:text-fg',
       },
