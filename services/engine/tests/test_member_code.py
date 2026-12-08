@@ -63,3 +63,10 @@ def test_without_verify_config_only_shared_codes(monkeypatch):
     monkeypatch.setattr(billing, "get_settings", lambda: _cfg())
     assert not billing.member_code_ok("SQS-7K3M-QX9P")
     assert not billing.member_code_ok("")
+
+
+def test_non_ascii_code_is_refused_not_a_crash(verify):
+    _, answer = verify
+    answer(httpx.Response(200, json={"valid": False}))
+    assert not billing.member_code_ok("سكس-١٢٣٤")
+    assert not billing.member_code_ok("SQS-ÉÉÉÉ-0000")

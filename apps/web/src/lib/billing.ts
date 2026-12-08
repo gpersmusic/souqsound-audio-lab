@@ -1,7 +1,7 @@
 'use client'
-import { api } from './api'
+import { api, ApiError } from './api'
 import { INTL, type Locale } from './i18n/config'
-import { tk } from './i18n/translate'
+import { tk, type T } from './i18n/translate'
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
 const PENDING = 'souqlab:pending-plan'
@@ -51,4 +51,14 @@ export async function startCheckout(p: Pending) {
   const { url } = await api<{ url: string }>('/v1/billing/checkout', { method: 'POST', body: JSON.stringify(p) })
   clearPending()
   window.location.assign(url)
+}
+
+/** Checkout errors about the Souqsound client code, in the visitor's language (the API sends French). */
+const CHECKOUT_ERRORS: Record<string, string> = {
+  member_code: tk('This Souqsound client code is not valid, or your Souqsound subscription is not active. Check the code in your souqsound.com account, under AI Mastering.'),
+  member_code_unavailable: tk('We cannot check Souqsound client codes right now. Nothing was charged: try again in a moment.'),
+}
+export function checkoutError(e: unknown, t: T): string {
+  if (e instanceof ApiError && CHECKOUT_ERRORS[e.code]) return t(CHECKOUT_ERRORS[e.code])
+  return e instanceof Error ? e.message : t('Something went wrong.')
 }
