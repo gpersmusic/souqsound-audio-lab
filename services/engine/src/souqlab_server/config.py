@@ -34,6 +34,7 @@ class Settings:
     app_url: str = "http://localhost:3000"
     stripe_secret_key: str | None = None
     stripe_webhook_secret: str | None = None
+    vat_france: bool = False  # 20 % VAT (included in prices) for buyers in France only
     member_codes: str | None = None  # comma-separated Souqsound member codes
     # Per-client codes (SQS-XXXX-XXXX) are checked against Souqsound itself:
     # POST {souqsound_verify_url} with "Authorization: Bearer {souqsound_verify_secret}".
@@ -65,6 +66,7 @@ def get_settings() -> Settings:
         app_url=(_env("APP_URL", "") or _env("PUBLIC_API_URL", "http://localhost:3000") or "").rstrip("/"),
         stripe_secret_key=_env("STRIPE_SECRET_KEY") or None,
         stripe_webhook_secret=_env("STRIPE_WEBHOOK_SECRET") or None,
+        vat_france=(_env("VAT_FRANCE", "") or "").lower() in ("1", "true", "yes"),
         member_codes=_env("SOUQSOUND_MEMBER_CODES") or None,
         souqsound_verify_url=_env("SOUQSOUND_VERIFY_URL") or None,
         souqsound_verify_secret=_env("SOUQSOUND_VERIFY_SECRET") or None,
