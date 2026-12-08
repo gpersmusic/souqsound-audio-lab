@@ -78,9 +78,32 @@ def public_plans() -> list[dict]:
 
 
 def member_code_ok(code: str | None) -> bool:
-    codes = [c.strip().upper() for c in (get_settings().member_codes or "").split(",") if c.strip()]
-    given = (code or "").strip().upper()
-    return bool(given) and any(hmac.compare_digest(given, c) for c in codes)
+    """A Souqsound client code is valid when it is one of the shared codes in
+    SOUQSOUND_MEMBER_CODES, or when Souqsound confirms it: every Souqsound
+    account has its own code (SQS-XXXX-XXXX), valid while its distribution
+    subscription is active."""
+    s = get_settings()
+    codes = [c.strip().upper() for c in (s.member_codes or "").split(",") if c.strip()]
+    given = "".join((code or "").split()).upper()
+    if not given:
+        return False
+    if any(hmac.compare_digest(given, c) for c in codes):
+        return True
+    if not (s.souqsound_verify_url and s.souqsound_verify_secret):
+        return False
+    try:
+        r = httpx.post(s.souqsound_verify_url, json={"code": given},
+                       headers={"Authorization": f"Bearer {s.souqsound_verify_secret}"}, timeout=8)
+    except httpx.HTTPError:
+        raise BillingError(503, "member_code_unavailable",
+                           "Impossible de vérifier le code client Souqsound pour le moment. Réessaie dans un instant.")
+    if r.status_code != 200:
+        raise BillingError(503, "member_code_unavailable",
+                           "Impossible de vérifier le code client Souqsound pour le moment. Réessaie dans un instant.")
+    try:
+        return r.json().get("valid") is True
+    except ValueError:
+        return False
 
 
 # ------------------------------------------------------------------ limits
