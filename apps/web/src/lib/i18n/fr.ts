@@ -376,7 +376,7 @@ export const fr: Record<string, string> = {
   "Exports this month: {used} / {limit}": "Exports ce mois-ci : {used} / {limit}",
   "Exports used": "Exports utilisés",
   "Limits are not applied yet: everything stays open during the launch.": "Les limites ne sont pas encore appliquées : tout reste ouvert pendant le lancement.",
-  "Manage my subscription (card, plan, cancellation)": "Gérer mon abonnement (carte, offre, résiliation)",
+  "Manage my subscription (card, plan, cancellation)": "Gérer mon abonnement et mes factures (carte, factures, résiliation)",
   "Resume payment": "Reprendre le paiement",
   "Could not load the audio.": "Impossible de charger l’audio.",
   "Playback was blocked by the browser.": "La lecture a été bloquée par le navigateur.",

@@ -95,6 +95,9 @@ def test_checkout_then_webhook_activates_the_plan(client_as, make_user, stripe):
     assert data["subscription_data[metadata][plan]"] == "artist"
     assert data["subscription_data[metadata][souqsound_client]"] == "1"
     assert data["success_url"] == "https://lab.example/settings?billing=success"
+    # complete invoices: billing address + optional VAT number, no VAT line unless a rate is set
+    assert data["billing_address_collection"] == "required" and data["tax_id_collection[enabled]"] == "true"
+    assert "line_items[0][tax_rates][0]" not in data
     # coming back from Checkout changes nothing: only the signed webhook does
     me = c.get("/v1/billing/me").json()
     assert me["plan"] == "free"

@@ -376,7 +376,7 @@ export const ar: Record<string, string> = {
   "Exports this month: {used} / {limit}": "عمليات التصدير هذا الشهر: {used} / {limit}",
   "Exports used": "عمليات التصدير المستخدمة",
   "Limits are not applied yet: everything stays open during the launch.": "الحدود غير مُطبَّقة بعد: كل شيء متاح خلال فترة الإطلاق.",
-  "Manage my subscription (card, plan, cancellation)": "إدارة اشتراكي (البطاقة، الاشتراك، الإلغاء)",
+  "Manage my subscription (card, plan, cancellation)": "إدارة اشتراكي وفواتيري (البطاقة، الفواتير، الإلغاء)",
   "Resume payment": "استئناف الدفع",
   "Could not load the audio.": "تعذّر تحميل الصوت.",
   "Playback was blocked by the browser.": "منع المتصفح التشغيل.",

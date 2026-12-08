@@ -210,7 +210,15 @@ def checkout(user, plan: str, interval: str, member_code: str | None) -> str:
         "success_url": f"{s.app_url}/settings?billing=success",
         "cancel_url": f"{s.app_url}/?billing=cancelled#offres",
         "allow_promotion_codes": "false",
+        # Invoice details: the buyer's billing address (and VAT number for businesses)
+        # is collected and saved on the customer, so each invoice is complete.
+        "billing_address_collection": "required",
+        "tax_id_collection[enabled]": "true",
+        "customer_update[address]": "auto",
+        "customer_update[name]": "auto",
     }
+    if s.stripe_tax_rate_id:  # e.g. French VAT 20 % (inclusive), shown as a VAT line on invoices
+        data["line_items[0][tax_rates][0]"] = s.stripe_tax_rate_id
     for k, v in meta.items():
         data[f"metadata[{k}]"] = v
         data[f"subscription_data[metadata][{k}]"] = v
