@@ -87,7 +87,8 @@ def member_code_ok(code: str | None) -> bool:
     given = "".join((code or "").split()).upper()
     if not given:
         return False
-    if any(hmac.compare_digest(given, c) for c in codes):
+    # compare bytes: compare_digest raises TypeError on non-ASCII str (e.g. a code typed in Arabic)
+    if any(hmac.compare_digest(given.encode(), c.encode()) for c in codes):
         return True
     if not (s.souqsound_verify_url and s.souqsound_verify_secret):
         return False

@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardHeader } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
 import { api, ApiError } from '@/lib/api'
-import { PLAN_NAME, readPending, startCheckout, type Pending } from '@/lib/billing'
+import { checkoutError, PLAN_NAME, readPending, startCheckout, type Pending } from '@/lib/billing'
 import { useI18n } from '@/lib/i18n/client'
 
 type Me = {
@@ -75,7 +75,7 @@ export function SubscriptionCard() {
           )}
           <div className="flex flex-wrap gap-3">
             {me.has_customer && me.payments_open && <Button variant="outline" disabled={busy} onClick={() => void portal()}>{t('Manage my subscription (card, plan, cancellation)')}</Button>}
-            {me.plan === 'free' && pending && me.payments_open && <Button onClick={() => void startCheckout(pending).catch((e) => setError(e.message))}>{t('Resume payment')}</Button>}
+            {me.plan === 'free' && pending && me.payments_open && <Button onClick={() => void startCheckout(pending).catch((e) => setError(checkoutError(e, t)))}>{t('Resume payment')}</Button>}
             {me.plan === 'free' && <Link href="/#offres" className="inline-flex min-h-[40px] items-center rounded-lg border border-brand px-4 font-semibold text-brand hover:bg-brand/10">{t('See the plans')}</Link>}
           </div>
         </div>

@@ -6,7 +6,7 @@ import { MasterSplit } from '@/components/home/master-split'
 import { Logo, LogoMark } from '@/components/logo'
 import { Input } from '@/components/ui/input'
 import { ApiError } from '@/lib/api'
-import { euros, PLAN_NAME, planPrice, publicPlans, readPending, savePending, startCheckout, type Interval, type Pending, type Plan } from '@/lib/billing'
+import { checkoutError, euros, PLAN_NAME, planPrice, publicPlans, readPending, savePending, startCheckout, type Interval, type Pending, type Plan } from '@/lib/billing'
 import { createClient } from '@/lib/supabase/client'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { useI18n } from '@/lib/i18n/client'
@@ -23,7 +23,7 @@ const STEPS = [
 
 const FAQ = [
   [tk('Is my original file changed?'), tk('Never. Every correction, master or export is a new file. The original stays available exactly as you uploaded it.')],
-  [tk('How do Souqsound clients get 20% off?'), tk('Souqsound distribution clients pay 20% less on every plan, monthly or yearly. Tick “I am a Souqsound client” and enter the client code from your distribution account when you choose your plan.')],
+  [tk('How do Souqsound clients get 20% off?'), tk('Souqsound distribution clients pay 20% less on Artist, Professional and Partner, monthly or yearly. Your client code (SQS-XXXX-XXXX) is in your souqsound.com account, under AI Mastering, with a Copy button. Tick “I am a Souqsound client” and paste it when you choose your plan. The code works while your Souqsound subscription is active or in its trial.')],
   [tk('Which plan should I choose?'), tk('Artist masters as many tracks, EPs and albums as you like. Professional adds corrections after mastering and every lossless format. Partner adds the priority queue and is meant for studios and labels.')],
   [tk('Can I cancel whenever I want?'), tk('Yes. On the monthly plan you stop whenever you like from your settings and keep access until the end of the paid month. The yearly plan costs up to 40% less than twelve months.')],
   [tk('Are the numbers reliable?'), tk('Loudness and true peak follow the ITU-R BS.1770 and EBU R128 standards. Every master is measured again after processing, and an export that does not match its source is not offered.')],
@@ -133,7 +133,7 @@ export default function Home() {
       if (pending && open) await startCheckout(pending)
       else window.location.assign('/dashboard')
     } catch (err) {
-      setMsg({ kind: 'error', text: err instanceof ApiError || err instanceof Error ? err.message : t('Something went wrong.') })
+      setMsg({ kind: 'error', text: err instanceof ApiError || err instanceof Error ? checkoutError(err, t) : t('Something went wrong.') })
     } finally {
       setBusy(false)
     }
@@ -400,8 +400,10 @@ export default function Home() {
             )}
             {paid && open && souqsound && (
               <label htmlFor={ids.code} className="flex flex-col gap-1.5 text-sm text-fg-muted">{t('Souqsound client code')}
-                <Input id={ids.code} required value={code} maxLength={64} autoComplete="off" onChange={(e) => setCode(e.target.value)} />
-                <span className="text-xs text-fg-faint">{t('You will find it in your Souqsound distribution account.')}</span>
+                <Input id={ids.code} required value={code} maxLength={64} autoComplete="off" autoCapitalize="characters" spellCheck={false}
+                  dir="ltr" placeholder="SQS-XXXX-XXXX" aria-describedby={`${ids.code}-help`} className="font-mono tracking-wider"
+                  onChange={(e) => setCode(e.target.value.toUpperCase())} />
+                <span id={`${ids.code}-help`} className="text-xs text-fg-faint">{t('In your souqsound.com account, under AI Mastering.')}</span>
               </label>
             )}
             {msg && <p role="alert" className={msg.kind === 'error' ? 'text-sm text-red-300' : 'text-sm text-brand'}>{msg.text}</p>}
@@ -450,7 +452,7 @@ function PendingResume({ signedIn }: { signedIn: boolean | null }) {
     <div className="fixed inset-x-0 bottom-0 border-t border-brand bg-ink-800 px-5 py-3">
       <div className="mx-auto flex max-w-[1180px] flex-wrap items-center justify-between gap-3 text-sm">
         <span>{error ?? t('You had chosen a paid plan. Resume the payment?')}</span>
-        <Button onClick={() => void startCheckout(p).catch((e) => setError(e.message))}>{t('Continue to payment')}</Button>
+        <Button onClick={() => void startCheckout(p).catch((e) => setError(checkoutError(e, t)))}>{t('Continue to payment')}</Button>
       </div>
     </div>
   )
