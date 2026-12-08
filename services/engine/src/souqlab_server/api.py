@@ -446,7 +446,7 @@ def preview_chain(chain_id: uuid.UUID, body: PreviewIn, user: User = Depends(cur
 def render(chain_id: uuid.UUID, user: User = Depends(current_user)):
     row = _owned_chain(user, chain_id)
     owned_file(user, row["source_file_id"])
-    _billing_check(user, "process")
+    _billing_check(user, "correct")
     return job_out(_new_job(user, row["source_file_id"], "render", {"chain_id": str(row["id"])}))
 
 
@@ -543,16 +543,16 @@ def _billing_check(user: User, action: str, export_format: str | None = None) ->
 
 
 class CheckoutIn(BaseModel):
-    plan: str = Field(pattern="^(member|standard|studio)$")
+    plan: str = Field(pattern="^(artist|professional|partner)$")
     interval: str = Field(pattern="^(month|year)$")
-    member_code: str | None = Field(default=None, max_length=64)
+    member_code: str | None = Field(default=None, max_length=64)  # Souqsound clients: -20 %
 
 
 @app.get("/v1/billing/plans")
 def billing_plans():
     """Public: the offers shown on the home page."""
     return {"plans": billing.public_plans(), "currency": "EUR", "vat_included": True,
-            "payments_open": billing.configured()}
+            "souqsound_discount_pct": billing.SOUQSOUND_DISCOUNT_PCT, "payments_open": billing.configured()}
 
 
 @app.get("/v1/billing/me")
@@ -560,10 +560,12 @@ def billing_me(user: User = Depends(current_user)):
     ensure_user(user)
     p = billing.user_plan(user.id)
     plan = billing.PLANS.get(p["plan"], billing.PLANS["free"])
+    scope = plan.get("scope", "month")
     return {**p, "name": plan["name"], "limits": {"processing": plan["processing"], "exports": plan["exports"],
-                                                  "export_formats": plan["export_formats"],
-                                                  "download_processed": plan["download_processed"]},
-            "usage": billing.usage(user.id), "enforced": billing.get_settings().billing_enforced,
+                                                  "scope": scope, "export_formats": plan["export_formats"],
+                                                  "download_processed": plan["download_processed"],
+                                                  "corrections": plan.get("corrections", True)},
+            "usage": billing.usage(user.id, scope), "enforced": billing.get_settings().billing_enforced,
             "payments_open": billing.configured()}
 
 

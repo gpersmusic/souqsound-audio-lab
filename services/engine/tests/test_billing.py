@@ -68,29 +68,38 @@ def test_plans_are_public(client_as, make_user):
     c = client_as(make_user())
     r = c.get("/v1/billing/plans").json()
     ids = {p["id"]: p for p in r["plans"]}
-    assert ids["member"]["month_cents"] == 500 and ids["member"]["year_cents"] == 5000
-    assert ids["member"]["requires_member_code"] and not ids["standard"]["requires_member_code"]
-    assert r["vat_included"] and r["payments_open"] is False  # no Stripe key in the test environment
+    assert list(ids) == ["free", "artist", "professional", "partner"]  # earlier offers are no longer sold
+    assert (ids["artist"]["month_cents"], ids["artist"]["year_cents"]) == (2500, 18000)
+    assert (ids["professional"]["month_cents"], ids["professional"]["year_cents"]) == (2900, 22800)
+    assert (ids["partner"]["month_cents"], ids["partner"]["year_cents"]) == (9900, 94800)
+    assert ids["artist"]["souqsound_month_cents"] == 2000 and ids["partner"]["souqsound_year_cents"] == 75840
+    assert ids["free"]["processing"] == 1 and ids["free"]["scope"] == "total"
+    assert ids["free"]["export_formats"] == ["mp3_320"] and not ids["artist"]["corrections"]
+    assert r["souqsound_discount_pct"] == 20 and r["vat_included"] and r["payments_open"] is False  # no Stripe key in the test environment
 
 
 def test_checkout_then_webhook_activates_the_plan(client_as, make_user, stripe):
     user = make_user()
     c = client_as(user)
-    assert c.post("/v1/billing/checkout", json={"plan": "member", "interval": "year"}).status_code == 403
-    assert c.post("/v1/billing/checkout", json={"plan": "member", "interval": "year",
+    assert c.post("/v1/billing/checkout", json={"plan": "member", "interval": "year"}).status_code == 422  # not sold
+    assert c.post("/v1/billing/checkout", json={"plan": "artist", "interval": "year",
                                                 "member_code": "nope"}).status_code == 403
-    r = c.post("/v1/billing/checkout", json={"plan": "member", "interval": "year", "member_code": " souq2026 "})
+    r = c.post("/v1/billing/checkout", json={"plan": "artist", "interval": "month"})
+    assert r.status_code == 200 and stripe.calls[-1][2]["line_items[0][price_data][unit_amount]"] == "2500"
+    # a Souqsound client pays 20 % less
+    r = c.post("/v1/billing/checkout", json={"plan": "artist", "interval": "year", "member_code": " souq2026 "})
     assert r.status_code == 200 and r.json()["url"].startswith("https://checkout.stripe.com/")
     data = stripe.calls[-1][2]
-    assert data["line_items[0][price_data][unit_amount]"] == "5000"
+    assert data["line_items[0][price_data][unit_amount]"] == "14400"
     assert data["line_items[0][price_data][recurring][interval]"] == "year"
-    assert data["subscription_data[metadata][plan]"] == "member"
+    assert data["subscription_data[metadata][plan]"] == "artist"
+    assert data["subscription_data[metadata][souqsound_client]"] == "1"
     assert data["success_url"] == "https://lab.example/settings?billing=success"
     # coming back from Checkout changes nothing: only the signed webhook does
     me = c.get("/v1/billing/me").json()
     assert me["plan"] == "free"
     cus = db.one("select stripe_customer_id from audiolab.users where id=%s", (user.id,))["stripe_customer_id"]
-    sub = {"id": "sub_1", "customer": cus, "status": "active", "metadata": {"user_id": str(user.id), "plan": "member",
+    sub = {"id": "sub_1", "customer": cus, "status": "active", "metadata": {"user_id": str(user.id), "plan": "artist",
            "interval": "year"}, "items": {"data": [{"current_period_end": int(time.time()) + 365 * 86400}]}}
     stripe.subs["sub_1"] = sub
     ev = {"id": f"evt_1_{RUN}", "type": "checkout.session.completed",
@@ -99,10 +108,10 @@ def test_checkout_then_webhook_activates_the_plan(client_as, make_user, stripe):
     assert send(c, ev).json()["result"] == "applied"
     assert send(c, ev).json()["result"] == "duplicate"
     me = c.get("/v1/billing/me").json()
-    assert me["plan"] == "member" and me["interval"] == "year" and me["status"] == "active"
+    assert me["plan"] == "artist" and me["interval"] == "year" and me["status"] == "active"
     assert me["current_period_end"] is not None
     # already subscribed: changes go through the portal
-    assert c.post("/v1/billing/checkout", json={"plan": "studio", "interval": "month"}).status_code == 409
+    assert c.post("/v1/billing/checkout", json={"plan": "partner", "interval": "month"}).status_code == 409
     assert c.post("/v1/billing/portal").json()["url"].startswith("https://billing.stripe.com/")
     # cancellation brings the account back to free
     assert send(c, sub_event(f"evt_2_{RUN}", "customer.subscription.deleted", {**sub, "status": "canceled"})).status_code == 200
@@ -131,23 +140,41 @@ def test_limits_apply_only_when_enforced(client_as, make_user, stripe):
     assert c.post(f"/v1/audio-files/{fid}/exports", json={"format": "wav24"}).status_code == 202  # not enforced
     run_worker()
     stripe.enforce()
+    # Discovery: MP3 only
     r = c.post(f"/v1/audio-files/{fid}/exports", json={"format": "wav24"})
     assert r.status_code == 402 and r.json()["error"]["code"] == "plan_format"
-    # the free plan has 2 exports a month; one is already used above
     assert c.post(f"/v1/audio-files/{fid}/exports", json={"format": "mp3_320"}).status_code == 202
-    r = c.post(f"/v1/audio-files/{fid}/exports", json={"format": "mp3_320"})
-    assert r.status_code == 402 and r.json()["error"]["code"] == "limit_reached"
     run_worker()
-    me = c.get("/v1/billing/me").json()
-    assert me["enforced"] and me["usage"]["exports"] == 2
-    # masters and renders cannot be downloaded on the free plan
+    # Discovery: one mix in total, and it cannot be downloaded outside an MP3 export
     ch = c.post("/v1/chains", json={"source_file_id": fid, "chain": []}).json()
     assert c.post(f"/v1/chains/{ch['id']}/render").status_code == 202
     run_worker()
+    r = c.post(f"/v1/chains/{ch['id']}/render")
+    assert r.status_code == 402 and r.json()["error"]["code"] == "limit_reached"
+    me = c.get("/v1/billing/me").json()
+    assert me["enforced"] and me["limits"]["scope"] == "total" and me["usage"]["processing"] == 1
     rid = db.one("select id from audiolab.audio_files where parent_file_id=%s and role='render'", (fid,))["id"]
     r = c.get(f"/v1/audio-files/{rid}/download")
     assert r.status_code == 402 and r.json()["error"]["code"] == "plan_download"
     assert c.get(f"/v1/audio-files/{fid}/download").status_code == 200  # the user's own upload is always theirs
+
+
+def test_artist_masters_without_limit_but_no_corrections(make_user, stripe):
+    user = make_user()
+    db.execute("update audiolab.users set plan = 'artist', plan_status = 'active' where id = %s", (user.id,))
+    stripe.enforce()
+    for _ in range(3):
+        billing.check(user.id, "process")
+    billing.check(user.id, "export", "wav16")
+    with pytest.raises(billing.BillingError) as e:
+        billing.check(user.id, "export", "wav24")
+    assert e.value.code == "plan_format"
+    with pytest.raises(billing.BillingError) as e:
+        billing.check(user.id, "correct")
+    assert e.value.code == "plan_corrections"
+    db.execute("update audiolab.users set plan = 'professional' where id = %s", (user.id,))
+    billing.check(user.id, "correct")
+    billing.check(user.id, "export", "wav24")
 
 
 def test_owner_has_every_right_and_is_never_billed(client_as, make_user, stripe, monkeypatch):
@@ -165,7 +192,7 @@ def test_owner_has_every_right_and_is_never_billed(client_as, make_user, stripe,
     assert me["plan"] == "owner" and me["limits"]["processing"] is None
     # the owner plan is not on sale and cannot be replaced by a checkout or a webhook
     assert "owner" not in [p["id"] for p in c.get("/v1/billing/plans").json()["plans"]]
-    r = c.post("/v1/billing/checkout", json={"plan": "standard", "interval": "month"})
+    r = c.post("/v1/billing/checkout", json={"plan": "artist", "interval": "month"})
     assert r.status_code == 409 and r.json()["error"]["code"] == "owner_account"
     sub = {"id": f"sub_{RUN}_o", "customer": None, "status": "canceled", "metadata": {"user_id": str(owner.id)}}
     assert send(c, sub_event(f"evt_o_{RUN}", "customer.subscription.deleted", sub)).status_code == 200
