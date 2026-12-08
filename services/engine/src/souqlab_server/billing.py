@@ -20,22 +20,41 @@ from .config import get_settings
 
 STRIPE_API = os.environ.get("STRIPE_API_BASE", "https://api.stripe.com/v1")  # overridable for local tests
 
-# prices in euro cents, VAT included
+# prices in euro cents, VAT included. The three subscriptions follow the same tiers, prices and
+# contents as Masterchannel (Artist, Professional, Partner), in euros.
+# processing/exports: None means unlimited. "scope": "total" counts since the account was created,
+# "month" counts since the first of the month.
 PLANS: dict[str, dict] = {
-    "free": {"name": "Découverte", "month": 0, "year": 0, "processing": 5, "exports": 2, "export_formats": ["mp3_320"],
-             "download_processed": False, "storage_gb": 1},
+    "free": {"name": "Découverte", "month": 0, "year": 0, "processing": 1, "exports": None, "scope": "total",
+             "export_formats": ["mp3_320"], "download_processed": False, "corrections": True, "storage_gb": 1},
+    "artist": {"name": "Artist", "month": 2500, "year": 18000, "processing": None, "exports": None,
+               "export_formats": ["wav16", "mp3_320"], "download_processed": True, "corrections": False,
+               "storage_gb": 20},
+    "professional": {"name": "Professional", "month": 2900, "year": 22800, "processing": None, "exports": None,
+                     "export_formats": None, "download_processed": True, "corrections": True, "storage_gb": 50,
+                     "featured": True},
+    "partner": {"name": "Partner", "month": 9900, "year": 94800, "processing": None, "exports": None,
+                "export_formats": None, "download_processed": True, "corrections": True, "storage_gb": 200,
+                "priority": True},
+    # earlier offers, no longer sold: kept so that existing subscribers keep their rights
     "member": {"name": "Membre Souqsound", "month": 500, "year": 5000, "processing": 30, "exports": None,
-               "export_formats": None, "download_processed": True, "storage_gb": 10, "requires_code": True},
+               "export_formats": None, "download_processed": True, "storage_gb": 10, "hidden": True},
     "standard": {"name": "Standard", "month": 900, "year": 9000, "processing": 30, "exports": None,
-                 "export_formats": None, "download_processed": True, "storage_gb": 10},
+                 "export_formats": None, "download_processed": True, "storage_gb": 10, "hidden": True},
     "studio": {"name": "Studio", "month": 1900, "year": 19000, "processing": 100, "exports": None,
-               "export_formats": None, "download_processed": True, "storage_gb": 50},
+               "export_formats": None, "download_processed": True, "storage_gb": 50, "hidden": True},
     # the platform owner: every right, no limit, never billed. Set by hand in the database, never sold.
     "owner": {"name": "Propriétaire", "month": 0, "year": 0, "processing": None, "exports": None,
               "export_formats": None, "download_processed": True, "storage_gb": None, "hidden": True},
 }
-PAID = ("member", "standard", "studio")
+FOR_SALE = ("artist", "professional", "partner")
+PAID = FOR_SALE + ("member", "standard", "studio")  # plans a Stripe subscription can hold
 ACTIVE_STATUSES = ("active", "trialing", "past_due")  # past_due keeps access while Stripe retries the card
+SOUQSOUND_DISCOUNT_PCT = 20  # Souqsound clients (valid member code): -20 % on every paid plan
+
+
+def discounted(cents: int) -> int:
+    return round(cents * (100 - SOUQSOUND_DISCOUNT_PCT) / 100)
 
 
 class BillingError(Exception):
@@ -50,9 +69,11 @@ def configured() -> bool:
 
 def public_plans() -> list[dict]:
     return [{"id": k, "name": v["name"], "month_cents": v["month"], "year_cents": v["year"],
-             "processing_per_month": v["processing"], "exports_per_month": v["exports"],
+             "souqsound_month_cents": discounted(v["month"]), "souqsound_year_cents": discounted(v["year"]),
+             "processing": v["processing"], "exports": v["exports"], "scope": v.get("scope", "month"),
              "export_formats": v["export_formats"], "download_processed": v["download_processed"],
-             "storage_gb": v["storage_gb"], "requires_member_code": bool(v.get("requires_code"))}
+             "corrections": v.get("corrections", True), "storage_gb": v["storage_gb"],
+             "featured": bool(v.get("featured")), "priority": bool(v.get("priority"))}
             for k, v in PLANS.items() if not v.get("hidden")]
 
 
@@ -76,13 +97,13 @@ def user_plan(user_id) -> dict:
             "has_customer": bool(row.get("stripe_customer_id"))}
 
 
-def usage(user_id) -> dict:
-    since = _month_start()
+def usage(user_id, scope: str = "month") -> dict:
+    since = _month_start() if scope == "month" else datetime(2000, 1, 1, tzinfo=timezone.utc)
     proc = db.one("select count(*) as n from audiolab.processing_jobs where owner_id = %s and kind in "
                   "('render', 'master') and status <> 'failed' and created_at >= %s", (user_id, since))["n"]
     exp = db.one("select count(*) as n from audiolab.processing_jobs where owner_id = %s and kind = 'export' "
                  "and status <> 'failed' and created_at >= %s", (user_id, since))["n"]
-    return {"since": since.isoformat(), "processing": proc, "exports": exp}
+    return {"since": since.isoformat(), "scope": scope, "processing": proc, "exports": exp}
 
 
 def check(user_id, action: str, export_format: str | None = None) -> None:
@@ -91,21 +112,27 @@ def check(user_id, action: str, export_format: str | None = None) -> None:
     if not get_settings().billing_enforced:
         return
     plan = PLANS.get(user_plan(user_id)["plan"], PLANS["free"])
-    if action == "process":
-        if plan["processing"] is not None and usage(user_id)["processing"] >= plan["processing"]:
+    scope = plan.get("scope", "month")
+    period = "in total" if scope == "total" else "a month"
+    if action in ("process", "correct"):
+        if action == "correct" and not plan.get("corrections", True):
+            raise BillingError(402, "plan_corrections", "Rendering corrections after mastering needs the "
+                                                        "Professional or Partner plan.")
+        if plan["processing"] is not None and usage(user_id, scope)["processing"] >= plan["processing"]:
             raise BillingError(402, "limit_reached",
-                               f"Your plan includes {plan['processing']} masters or renders a month and they are used. "
-                               "Upgrade to continue this month.")
+                               f"Your plan includes {plan['processing']} master or correction {period} and it is used. "
+                               "Choose a subscription to continue.")
     elif action == "export":
         if plan["export_formats"] is not None and export_format not in plan["export_formats"]:
-            raise BillingError(402, "plan_format", "This format needs a paid plan. The free plan exports MP3 320.")
-        if plan["exports"] is not None and usage(user_id)["exports"] >= plan["exports"]:
+            allowed = ", ".join(f.replace("_", " ").upper() for f in plan["export_formats"])
+            raise BillingError(402, "plan_format", f"This format needs a higher plan. Your plan exports {allowed}.")
+        if plan["exports"] is not None and usage(user_id, scope)["exports"] >= plan["exports"]:
             raise BillingError(402, "limit_reached",
-                               f"Your plan includes {plan['exports']} exports a month and they are used.")
+                               f"Your plan includes {plan['exports']} exports {period} and they are used.")
     elif action == "download_processed":
         if not plan["download_processed"]:
-            raise BillingError(402, "plan_download", "Downloading masters and renders needs a paid plan. "
-                                                     "On the free plan, export them as MP3.")
+            raise BillingError(402, "plan_download", "Downloading masters and renders needs a subscription. "
+                                                     "On the Discovery plan, export them as MP3.")
 
 
 # ------------------------------------------------------------------ Stripe
@@ -131,10 +158,11 @@ def _customer(user) -> str:
 def checkout(user, plan: str, interval: str, member_code: str | None) -> str:
     if not configured():
         raise BillingError(503, "billing_unavailable", "Le paiement en ligne n’est pas encore ouvert.")
-    if plan not in PAID or interval not in ("month", "year"):
+    if plan not in FOR_SALE or interval not in ("month", "year"):
         raise BillingError(422, "invalid_plan", "Unknown plan.")
-    if PLANS[plan].get("requires_code") and not member_code_ok(member_code):
-        raise BillingError(403, "member_code", "Ce code membre Souqsound n’est pas valide.")
+    souqsound = bool((member_code or "").strip())
+    if souqsound and not member_code_ok(member_code):
+        raise BillingError(403, "member_code", "Ce code client Souqsound n’est pas valide.")
     current = user_plan(user.id)
     if current["plan"] == "owner":
         raise BillingError(409, "owner_account", "Ce compte propriétaire a déjà tous les droits, sans abonnement.")
@@ -142,17 +170,19 @@ def checkout(user, plan: str, interval: str, member_code: str | None) -> str:
         raise BillingError(409, "already_subscribed", "Tu as déjà un abonnement : modifie-le depuis les Réglages.")
     s = get_settings()
     p = PLANS[plan]
-    meta = {"user_id": str(user.id), "plan": plan, "interval": interval}
+    amount = discounted(p[interval]) if souqsound else p[interval]
+    meta = {"user_id": str(user.id), "plan": plan, "interval": interval, "souqsound_client": "1" if souqsound else "0"}
     data = {
         "mode": "subscription",
         "customer": _customer(user),
         "client_reference_id": str(user.id),
         "line_items[0][quantity]": "1",
         "line_items[0][price_data][currency]": "eur",
-        "line_items[0][price_data][unit_amount]": str(p[interval]),
+        "line_items[0][price_data][unit_amount]": str(amount),
         "line_items[0][price_data][tax_behavior]": "inclusive",
         "line_items[0][price_data][recurring][interval]": interval,
-        "line_items[0][price_data][product_data][name]": f"Souqsound Audio Lab · {p['name']}",
+        "line_items[0][price_data][product_data][name]": f"Souqsound Audio Lab · {p['name']}"
+                                                       + (f" (client Souqsound -{SOUQSOUND_DISCOUNT_PCT} %)" if souqsound else ""),
         "success_url": f"{s.app_url}/settings?billing=success",
         "cancel_url": f"{s.app_url}/?billing=cancelled#offres",
         "allow_promotion_codes": "false",

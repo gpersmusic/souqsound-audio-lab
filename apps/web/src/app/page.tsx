@@ -6,7 +6,7 @@ import { MasterSplit } from '@/components/home/master-split'
 import { Logo, LogoMark } from '@/components/logo'
 import { Input } from '@/components/ui/input'
 import { ApiError } from '@/lib/api'
-import { euros, PLAN_NAME, publicPlans, readPending, savePending, startCheckout, type Interval, type Pending, type Plan } from '@/lib/billing'
+import { euros, PLAN_NAME, planPrice, publicPlans, readPending, savePending, startCheckout, type Interval, type Pending, type Plan } from '@/lib/billing'
 import { createClient } from '@/lib/supabase/client'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { useI18n } from '@/lib/i18n/client'
@@ -23,37 +23,62 @@ const STEPS = [
 
 const FAQ = [
   [tk('Is my original file changed?'), tk('Never. Every correction, master or export is a new file. The original stays available exactly as you uploaded it.')],
-  [tk('How do I get the Souqsound Member price?'), tk('It is reserved for artists subscribed to Souqsound distribution. Your member code is in your distribution account: enter it when you sign up.')],
-  [tk('Can I cancel whenever I want?'), tk('Yes. On the monthly plan you stop whenever you like from your settings and keep access until the end of the paid month. The yearly plan covers twelve months for the price of ten.')],
+  [tk('How do Souqsound clients get 20% off?'), tk('Souqsound distribution clients pay 20% less on every plan, monthly or yearly. Tick “I am a Souqsound client” and enter the client code from your distribution account when you choose your plan.')],
+  [tk('Which plan should I choose?'), tk('Artist masters as many tracks, EPs and albums as you like. Professional adds corrections after mastering and every lossless format. Partner adds the priority queue and is meant for studios and labels.')],
+  [tk('Can I cancel whenever I want?'), tk('Yes. On the monthly plan you stop whenever you like from your settings and keep access until the end of the paid month. The yearly plan costs up to 40% less than twelve months.')],
   [tk('Are the numbers reliable?'), tk('Loudness and true peak follow the ITU-R BS.1770 and EBU R128 standards. Every master is measured again after processing, and an export that does not match its source is not offered.')],
-  [tk('What can I do for free?'), tk('Analyse your mixes, use Mix Doctor and the Reference Studio without limits, listen to 5 masters or corrections a month and export 2 MP3s.')],
+  [tk('What can I do for free?'), tk('Analyse your mixes and use Mix Doctor and the Reference Studio without limits. The Discovery plan includes one mix, master or correction, which you download as MP3.')],
 ]
 
 const BLURB: Record<string, string> = {
-  free: tk('To try the tool'),
-  member: tk('For Souqsound distribution subscribers'),
-  standard: tk('To release your tracks'),
-  studio: tk('For producers and studios'),
+  free: tk('One mix, to try the Lab'),
+  artist: tk('To master all your releases'),
+  professional: tk('To shape your sound down to the detail'),
+  partner: tk('For studios and labels'),
 }
 
-function perks(p: Plan, t: T): string[] {
-  const out = [t('Unlimited analysis, Mix Doctor and Reference Studio')]
-  if (p.id === 'free') {
-    out.push(t('{n} masters or corrections a month, to listen to', { n: p.processing_per_month }), t('{n} MP3 exports a month', { n: p.exports_per_month ?? 0 }))
-  } else {
-    out.push(t('{n} masters or corrections a month', { n: p.processing_per_month }), t('Every format: WAV 24/16-bit, FLAC, MP3 320'), t('Your own mastering profiles'))
-  }
-  out.push(t('{n} GB of storage', { n: p.storage_gb }))
-  if (p.id === 'studio') out.push(t('Priority processing queue'))
-  return out
+/** What each card lists: paid plans name the plan below them first, like a ladder. */
+function perks(p: Plan, t: T): { lead?: string; items: string[] } {
+  if (p.id === 'free') return { items: [
+    t('1 mix: one master or one correction'), t('Download as MP3 320 only'),
+    t('Unlimited analysis, Mix Doctor and Reference Studio'),
+  ] }
+  if (p.id === 'artist') return { items: [
+    t('Unlimited masters'), t('Unlimited projects: singles, EPs and albums'),
+    t('Unlimited downloads in WAV 16-bit and MP3 320'), t('{n} GB of storage', { n: p.storage_gb }),
+  ] }
+  if (p.id === 'professional') return { lead: t('Everything in {plan}, plus:', { plan: t('Artist') }), items: [
+    t('Corrections after mastering (Mix Doctor applied)'), t('Every format: WAV 24-bit and 32-bit float, FLAC'),
+    t('Your own mastering profiles'), t('{n} GB of storage', { n: p.storage_gb }),
+  ] }
+  return { lead: t('Everything in {plan}, plus:', { plan: t('Professional') }), items: [
+    t('Priority processing queue'), t('Several users and white label, on request'),
+    t('{n} GB of storage', { n: p.storage_gb }),
+  ] }
+}
+
+/** The comparison table under the cards. */
+function compareRows(t: T): [string, (p: Plan) => string | boolean][] {
+  return [
+    [t('Analysis, Mix Doctor, Reference Studio'), () => t('Unlimited')],
+    [t('Masters and corrections'), (p) => p.processing === null ? t('Unlimited') : p.scope === 'total' ? t('{n} in total', { n: p.processing }) : t('{n} a month', { n: p.processing })],
+    [t('Corrections after mastering'), (p) => p.corrections && p.id !== 'free'],
+    [t('Download masters (WAV)'), (p) => p.download_processed],
+    [t('Export formats'), (p) => p.export_formats === null ? t('All (WAV, FLAC, MP3)') : p.export_formats.includes('wav16') ? t('WAV 16-bit, MP3') : t('MP3 only')],
+    [t('Storage'), (p) => t('{n} GB', { n: p.storage_gb })],
+    [t('Priority processing queue'), (p) => p.priority],
+    [t('Several users and white label'), (p) => (p.id === 'partner' ? t('On request') : false)],
+  ]
 }
 
 export default function Home() {
   const { t, locale } = useI18n()
   const [plans, setPlans] = useState<Plan[] | null>(null)
   const [open, setOpen] = useState(false)
-  const [interval, setInterval_] = useState<Interval>('month')
-  const [choice, setChoice] = useState<Plan['id']>('member')
+  const [interval, setInterval_] = useState<Interval>('year')
+  const [choice, setChoice] = useState<Plan['id']>('professional')
+  const [souqsound, setSouqsound] = useState(false)
+  const [discount, setDiscount] = useState(20)
   const [signedIn, setSignedIn] = useState<boolean | null>(null)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -66,6 +91,7 @@ export default function Home() {
     publicPlans().then((r) => {
       setPlans(r.plans)
       setOpen(r.payments_open)
+      setDiscount(r.souqsound_discount_pct ?? 20)
       if (!r.payments_open) setChoice('free')  // paid plans cannot be chosen until payments open
     }).catch(() => setPlans([]))
     createClient().auth.getSession().then(({ data }) => setSignedIn(!!data.session))
@@ -88,7 +114,7 @@ export default function Home() {
     e.preventDefault()
     setBusy(true)
     setMsg(null)
-    const pending: Pending | null = paid ? { plan: choice as Pending['plan'], interval, member_code: choice === 'member' ? code : undefined } : null
+    const pending: Pending | null = paid ? { plan: choice as Pending['plan'], interval, member_code: souqsound ? code : undefined } : null
     try {
       const supabase = createClient()
       if (!signedIn) {
@@ -113,7 +139,12 @@ export default function Home() {
     }
   }
 
-  const price = (p: Plan) => (interval === 'month' ? p.month_cents : p.year_cents)
+  const price = (p: Plan) => planPrice(p, interval, souqsound)
+  const perMonth = (p: Plan, withDiscount = souqsound) => {
+    const c = planPrice(p, interval, withDiscount)
+    return interval === 'month' ? c : Math.round(c / 12)
+  }
+  const bestSaving = plans?.reduce((m, p) => (p.month_cents ? Math.max(m, Math.round(100 - (100 * p.year_cents) / (12 * p.month_cents))) : m), 0) ?? 0
 
   return (
     <div className="min-h-screen">
@@ -216,45 +247,56 @@ export default function Home() {
       </section>
 
       <section id="offres" className="mx-auto max-w-[1180px] scroll-mt-20 px-5 py-20">
-        <div className="flex flex-wrap items-end justify-between gap-5">
-          <div>
-            <h2 className="font-serif text-4xl leading-tight md:text-5xl">{t('Choose your plan')}</h2>
-            <p className="mt-2 text-fg-muted">{t('Prices include VAT. No commitment on the monthly plan.')}</p>
-          </div>
+        <div className="text-center">
+          <h2 className="font-serif text-4xl leading-tight md:text-5xl">{t('A plan for every release')}</h2>
+          <p className="mt-2 text-fg-muted">{t('Start with one free mix, then pick the plan that fits your releases. Prices include VAT.')}</p>
+        </div>
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
           <div role="radiogroup" aria-label={t('Billing')} className="flex rounded-full border border-ink-500 p-1 text-sm">
             {(['month', 'year'] as const).map((i) => (
               <button key={i} role="radio" aria-checked={interval === i} onClick={() => setInterval_(i)}
                 className={cn('rounded-full px-4 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand',
                   interval === i ? 'bg-fg font-semibold text-ink' : 'text-fg-muted hover:text-fg')}>
-                {i === 'month' ? t('Monthly') : t('Yearly, 2 months free')}
+                {i === 'month' ? t('Monthly') : t('Yearly')}
+                {i === 'year' && bestSaving > 0 && <span className={cn('ms-2 rounded-full px-2 py-0.5 text-xs font-semibold', interval === i ? 'bg-brand text-ink' : 'bg-brand-deep text-brand')}>{t('up to -{pct}%', { pct: bestSaving })}</span>}
               </button>
             ))}
           </div>
+          <label className="flex cursor-pointer items-center gap-2.5 rounded-full border border-ink-500 px-4 py-2 text-sm">
+            <input type="checkbox" checked={souqsound} onChange={(e) => setSouqsound(e.target.checked)} className="h-4 w-4 accent-[#3DDC97]" />
+            {t('I am a Souqsound client')}
+            <span dir="ltr" className="rounded-full bg-brand-deep px-2 py-0.5 text-xs font-semibold text-brand">-{discount}%</span>
+          </label>
         </div>
-        {!plans ? <p className="mt-8 text-fg-muted">{t('Loading plans…')}</p> : plans.length === 0 ? (
-          <p className="mt-8 text-fg-muted">{t('The plans are not loading right now. Reload the page in a moment.')}</p>
+        {!plans ? <p className="mt-8 text-center text-fg-muted">{t('Loading plans…')}</p> : plans.length === 0 ? (
+          <p className="mt-8 text-center text-fg-muted">{t('The plans are not loading right now. Reload the page in a moment.')}</p>
         ) : (
+          <>
           <div className="mt-10 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
             {plans.map((p) => {
-              const cents = price(p)
-              const featured = p.id === 'member'
+              const free = p.month_cents === 0
+              const featured = p.featured
+              const { lead, items } = perks(p, t)
               return (
                 <div key={p.id} className={cn('relative flex flex-col rounded-2xl border p-6',
                   featured ? 'border-brand/70 bg-[linear-gradient(180deg,#0F3A2A,#0C2A1F)] shadow-[0_30px_80px_-40px_rgba(61,220,151,0.6)]' : 'border-ink-600 bg-ink-800')}>
                   {featured && (
-                    <span className="absolute -top-3 start-6 rounded-full bg-brand px-3 py-0.5 text-xs font-semibold text-ink">{t('Souqsound subscribers')}</span>
+                    <span className="absolute -top-3 start-6 rounded-full bg-brand px-3 py-0.5 text-xs font-semibold text-ink">{t('Recommended')}</span>
                   )}
                   <h3 className="font-display text-xl font-semibold">{t(PLAN_NAME[p.id] ?? p.name)}</h3>
                   <p className="mt-1 min-h-[2.5rem] text-sm text-fg-muted">{t(BLURB[p.id])}</p>
-                  <div className="mt-5 flex items-baseline gap-1.5">
-                    <span className="font-display text-4xl font-semibold tracking-[-0.02em]">{euros(cents, locale)}</span>
-                    <span className="text-sm text-fg-muted">{cents === 0 ? t('forever') : interval === 'month' ? t('per month') : t('per year')}</span>
+                  <div className="mt-5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                    {!free && souqsound && <span className="text-lg text-fg-faint line-through">{euros(perMonth(p, false), locale)}</span>}
+                    <span className="font-display text-4xl font-semibold tracking-[-0.02em]">{euros(free ? 0 : perMonth(p), locale)}</span>
+                    <span className="text-sm text-fg-muted">{free ? t('forever') : t('per month')}</span>
                   </div>
-                  <p className="mt-1 h-5 text-xs text-fg-faint">
-                    {interval === 'year' && cents > 0 ? t('that is {price} a month', { price: euros(Math.round(cents / 12), locale) }) : ''}
+                  <p className="mt-1 min-h-5 text-xs text-fg-faint">
+                    {free ? t('No card needed') : interval === 'year' ? t('billed {price} a year', { price: euros(price(p), locale) }) : t('No commitment')}
+                    {!free && souqsound && <span className="text-brand"> · {t('Souqsound client price')}</span>}
                   </p>
-                  <ul className="mt-5 flex flex-1 flex-col gap-2.5 text-sm">
-                    {perks(p, t).map((x) => (
+                  {lead && <p className="mt-5 text-sm font-semibold">{lead}</p>}
+                  <ul className={cn('flex flex-1 flex-col gap-2.5 text-sm', lead ? 'mt-2.5' : 'mt-5')}>
+                    {items.map((x) => (
                       <li key={x} className="flex gap-2.5">
                         <svg className="mt-0.5 shrink-0 text-brand" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
                         {x}
@@ -262,15 +304,53 @@ export default function Home() {
                     ))}
                   </ul>
                   <Button className="mt-6 rounded-full" variant={featured ? 'primary' : 'outline'} onClick={() => pick(p.id)}>
-                    {p.id === 'free' ? t('Start for free') : open ? t('Choose {plan}', { plan: t(PLAN_NAME[p.id] ?? p.name) }) : t('Coming soon')}
+                    {free ? t('Start for free') : open ? t('Choose {plan}', { plan: t(PLAN_NAME[p.id] ?? p.name) }) : t('Coming soon')}
                   </Button>
                 </div>
               )
             })}
           </div>
+          <details className="group mt-8 rounded-2xl border border-ink-600">
+            <summary className="flex cursor-pointer list-none items-center justify-center gap-2 rounded-2xl py-4 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand [&::-webkit-details-marker]:hidden">
+              {t('Compare the plans')}
+              <span aria-hidden="true" className="text-brand transition-transform group-open:rotate-180">▾</span>
+            </summary>
+            <div className="overflow-x-auto border-t border-ink-600">
+              <table className="w-full min-w-[640px] text-sm">
+                <thead>
+                  <tr className="text-start">
+                    <th scope="col" className="px-5 py-3 text-start font-medium text-fg-muted"><span className="sr-only">{t('Feature')}</span></th>
+                    {plans.map((p) => <th key={p.id} scope="col" className={cn('px-4 py-3 text-start font-display font-semibold', p.featured && 'text-brand')}>{t(PLAN_NAME[p.id] ?? p.name)}</th>)}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-ink-700">
+                  {compareRows(t).map(([label, cell]) => (
+                    <tr key={label}>
+                      <th scope="row" className="px-5 py-3 text-start font-normal text-fg-muted">{label}</th>
+                      {plans.map((p) => {
+                        const v = cell(p)
+                        return (
+                          <td key={p.id} className="px-4 py-3">
+                            {v === true ? <span className="text-brand" aria-label={t('Included')}>✓</span>
+                              : v === false ? <span className="text-fg-faint" aria-label={t('Not included')}>–</span> : v}
+                          </td>
+                        )
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+          <ul className="mt-6 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-fg-muted">
+            <li>{t('Secure payment with Stripe')}</li>
+            <li>{t('Change plan or cancel from your settings')}</li>
+            <li>{t('Your original files are never touched')}</li>
+          </ul>
+          </>
         )}
         {!open && plans && plans.length > 0 && (
-          <p className="mt-5 text-sm text-fg-muted">{t('Online payment opens soon. Create your free account now: you will move to a paid plan from your account.')}</p>
+          <p className="mt-5 text-center text-sm text-fg-muted">{t('Online payment opens soon. Create your free account now: you will move to a paid plan from your account.')}</p>
         )}
       </section>
 
@@ -312,8 +392,14 @@ export default function Home() {
                 </label>
               </>
             )}
-            {choice === 'member' && open && (
-              <label htmlFor={ids.code} className="flex flex-col gap-1.5 text-sm text-fg-muted">{t('Souqsound member code')}
+            {paid && open && (
+              <label className="flex items-center gap-2.5 text-sm text-fg-muted">
+                <input type="checkbox" checked={souqsound} onChange={(e) => setSouqsound(e.target.checked)} className="h-4 w-4 accent-[#3DDC97]" />
+                {t('I am a Souqsound client (-{pct}%)', { pct: discount })}
+              </label>
+            )}
+            {paid && open && souqsound && (
+              <label htmlFor={ids.code} className="flex flex-col gap-1.5 text-sm text-fg-muted">{t('Souqsound client code')}
                 <Input id={ids.code} required value={code} maxLength={64} autoComplete="off" onChange={(e) => setCode(e.target.value)} />
                 <span className="text-xs text-fg-faint">{t('You will find it in your Souqsound distribution account.')}</span>
               </label>

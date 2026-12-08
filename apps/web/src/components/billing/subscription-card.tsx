@@ -11,7 +11,7 @@ import { useI18n } from '@/lib/i18n/client'
 type Me = {
   plan: string; name: string; status: string | null; interval: 'month' | 'year' | null
   current_period_end: string | null; has_customer: boolean; enforced: boolean; payments_open: boolean
-  limits: { processing: number | null; exports: number | null }
+  limits: { processing: number | null; exports: number | null; scope: 'month' | 'total' }
   usage: { processing: number; exports: number }
 }
 
@@ -59,8 +59,11 @@ export function SubscriptionCard() {
           )}
           {me.limits.processing !== null && (
           <div className="flex flex-col gap-2">
-            <div className="text-fg-muted">{t('Masters and corrections this month: {used} / {limit}', { used: me.usage.processing, limit: me.limits.processing })}</div>
+            <div className="text-fg-muted">{me.limits.scope === 'total'
+              ? t('Mixes included in the Discovery plan: {used} / {limit}', { used: me.usage.processing, limit: me.limits.processing })
+              : t('Masters and corrections this month: {used} / {limit}', { used: me.usage.processing, limit: me.limits.processing })}</div>
             <Progress value={me.usage.processing / me.limits.processing} label={t('Masters and corrections used')} />
+            {me.limits.scope === 'total' && <p className="text-xs text-fg-faint">{t('On the Discovery plan, masters and corrections are downloaded as MP3 320 only.')}</p>}
             {me.limits.exports !== null && (
               <>
                 <div className="text-fg-muted">{t('Exports this month: {used} / {limit}', { used: me.usage.exports, limit: me.limits.exports })}</div>
