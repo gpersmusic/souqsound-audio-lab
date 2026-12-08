@@ -105,8 +105,9 @@ export default function Home() {
   const paid = choice !== 'free'
 
   function pick(id: Plan['id']) {
-    setChoice(id)
-    setMsg(null)
+    // until online payment opens, a paid plan starts as a free account (the form explains it)
+    setChoice(open ? id : 'free')
+    setMsg(!open && id !== 'free' ? { kind: 'info', text: t('Online payment opens soon. Create your free account now: you will move to a paid plan from your account.') } : null)
     document.getElementById('inscription')?.scrollIntoView({ behavior: 'smooth' })
   }
 
@@ -304,7 +305,7 @@ export default function Home() {
                     ))}
                   </ul>
                   <Button className="mt-6 rounded-full" variant={featured ? 'primary' : 'outline'} onClick={() => pick(p.id)}>
-                    {free ? t('Start for free') : open ? t('Choose {plan}', { plan: t(PLAN_NAME[p.id] ?? p.name) }) : t('Coming soon')}
+                    {free ? t('Start for free') : t('Choose this plan')}
                   </Button>
                 </div>
               )
