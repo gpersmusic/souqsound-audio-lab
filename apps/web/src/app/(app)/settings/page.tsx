@@ -17,7 +17,6 @@ export default async function Settings() {
         <dl className="grid grid-cols-[140px_1fr] gap-y-2 text-sm">
           <dt className="text-fg-muted">{t('Email')}</dt><dd>{user?.email}</dd>
           <dt className="text-fg-muted">{t('Name')}</dt><dd>{profile?.display_name ?? '—'}</dd>
-          <dt className="text-fg-muted">API</dt><dd dir="ltr" className="font-mono text-xs">{process.env.NEXT_PUBLIC_API_URL}</dd>
         </dl>
       </Card>
       <SubscriptionCard />
