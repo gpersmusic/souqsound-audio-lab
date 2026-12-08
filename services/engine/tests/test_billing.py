@@ -38,6 +38,8 @@ def stripe(monkeypatch):
             return {"id": "cs_1", "url": "https://checkout.stripe.com/c/pay/cs_1"}
         if path == "/billing_portal/sessions":
             return {"url": "https://billing.stripe.com/p/session/1"}
+        if path.startswith("/tax_rates"):
+            return {"data": []} if method == "GET" else {"id": "txr_fr"}
         if path.startswith("/subscriptions/"):
             return subs[path.rsplit("/", 1)[1]]
         raise AssertionError(path)
@@ -97,7 +99,7 @@ def test_checkout_then_webhook_activates_the_plan(client_as, make_user, stripe):
     assert data["success_url"] == "https://lab.example/settings?billing=success"
     # complete invoices: billing address + optional VAT number, no VAT line unless a rate is set
     assert data["billing_address_collection"] == "required" and data["tax_id_collection[enabled]"] == "true"
-    assert "line_items[0][tax_rates][0]" not in data
+    assert "line_items[0][dynamic_tax_rates][0]" not in data
     # coming back from Checkout changes nothing: only the signed webhook does
     me = c.get("/v1/billing/me").json()
     assert me["plan"] == "free"
@@ -200,3 +202,14 @@ def test_owner_has_every_right_and_is_never_billed(client_as, make_user, stripe,
     sub = {"id": f"sub_{RUN}_o", "customer": None, "status": "canceled", "metadata": {"user_id": str(owner.id)}}
     assert send(c, sub_event(f"evt_o_{RUN}", "customer.subscription.deleted", sub)).status_code == 200
     assert billing.user_plan(owner.id)["plan"] == "owner"
+
+
+def test_vat_france_applies_a_dynamic_fr_rate(client_as, make_user, stripe, monkeypatch):
+    cfg = dataclasses.replace(stripe.cfg, vat_france=True)
+    monkeypatch.setattr(billing, "get_settings", lambda: cfg)
+    billing._VAT_FR.clear()
+    c = client_as(make_user())
+    assert c.post("/v1/billing/checkout", json={"plan": "artist", "interval": "month"}).status_code == 200
+    assert stripe.calls[-1][2]["line_items[0][dynamic_tax_rates][0]"] == "txr_fr"
+    created = [d for m, p, d in stripe.calls if m == "POST" and p == "/tax_rates"]
+    assert len(created) == 1 and created[0]["country"] == "FR" and created[0]["inclusive"] == "true"

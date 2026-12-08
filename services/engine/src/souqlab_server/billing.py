@@ -179,6 +179,23 @@ def _customer(user) -> str:
     return c["id"]
 
 
+_VAT_FR: dict[str, str] = {}  # secret key -> txr_ id, so the rate is looked up once per key
+
+
+def _vat_fr_rate() -> str:
+    """The inclusive 20 % French VAT rate (country FR), created in Stripe the first time.
+    Checkout applies it only when the billing address is in France."""
+    key = get_settings().stripe_secret_key or ""
+    if key not in _VAT_FR:
+        found = [r for r in _stripe("GET", "/tax_rates?active=true&inclusive=true&limit=100").get("data", [])
+                 if (r.get("metadata") or {}).get("souqlab") == "vat_fr"]
+        rate = found[0] if found else _stripe("POST", "/tax_rates", {
+            "display_name": "TVA", "description": "TVA France 20 %", "percentage": "20", "inclusive": "true",
+            "country": "FR", "jurisdiction": "FR", "tax_type": "vat", "metadata[souqlab]": "vat_fr"})
+        _VAT_FR[key] = rate["id"]
+    return _VAT_FR[key]
+
+
 def checkout(user, plan: str, interval: str, member_code: str | None) -> str:
     if not configured():
         raise BillingError(503, "billing_unavailable", "Le paiement en ligne n’est pas encore ouvert.")
@@ -217,8 +234,8 @@ def checkout(user, plan: str, interval: str, member_code: str | None) -> str:
         "customer_update[address]": "auto",
         "customer_update[name]": "auto",
     }
-    if s.stripe_tax_rate_id:  # e.g. French VAT 20 % (inclusive), shown as a VAT line on invoices
-        data["line_items[0][tax_rates][0]"] = s.stripe_tax_rate_id
+    if s.vat_france:  # French VAT 20 % for buyers with a French billing address only (prices stay TTC)
+        data["line_items[0][dynamic_tax_rates][0]"] = _vat_fr_rate()
     for k, v in meta.items():
         data[f"metadata[{k}]"] = v
         data[f"subscription_data[metadata][{k}]"] = v
