@@ -19,3 +19,22 @@ html { scroll-behavior: smooth; }
 [dir='rtl'] .font-mono { unicode-bidi: plaintext; }
 /* charts are drawn left to right (low to high frequency, start to end of the track) in every language */
 .recharts-wrapper { direction: ltr; }
+
+/* home hero: the rolling platform name in the title (Arabic glyphs need a taller line) */
+.rolling-line { --roll-h: 1.08em; }
+:lang(ar) .rolling-line { --roll-h: 1.3em; }
+.rolling-word { font-style: italic; }
+:lang(ar) .rolling-word { font-style: normal; }
+
+/* home: the genre-profile band scrolls sideways; with reduced motion it simply wraps */
+@keyframes marquee { to { transform: translateX(-50%); } }
+@keyframes marquee-rtl { to { transform: translateX(50%); } }
+.marquee { animation: marquee 60s linear infinite; }
+[dir='rtl'] .marquee { animation-name: marquee-rtl; }
+.marquee-band:hover .marquee { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .marquee { animation: none; width: auto; flex-wrap: wrap; row-gap: 0.5rem; padding-inline: 1.25rem; }
+  .marquee [data-copy='1'] { display: none; }
+  .marquee > span { flex-wrap: wrap; flex-shrink: 1; row-gap: 0.5rem; }
+  .marquee-band > div { mask-image: none; }
+}

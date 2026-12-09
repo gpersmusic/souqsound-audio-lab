@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { useEffect, useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { MasterSplit } from '@/components/home/master-split'
+import { RollingLine } from '@/components/home/rolling-line'
 import { Logo, LogoMark } from '@/components/logo'
 import { Input } from '@/components/ui/input'
 import { ApiError } from '@/lib/api'
@@ -28,6 +29,15 @@ const FAQ = [
   [tk('Can I cancel whenever I want?'), tk('Yes. On the monthly plan you stop whenever you like from your settings and keep access until the end of the paid month. The yearly plan costs up to 40% less than twelve months.')],
   [tk('Are the numbers reliable?'), tk('Loudness and true peak follow the ITU-R BS.1770 and EBU R128 standards. Every master is measured again after processing, and an export that does not match its source is not offered.')],
   [tk('What can I do for free?'), tk('Analyse your mixes and use Mix Doctor and the Reference Studio without limits. The Discovery plan includes one mix, master or correction, which you download as MP3.')],
+]
+
+/** Names shown as they are in every language. */
+const PLATFORMS = ['Spotify', 'Apple Music', 'YouTube', 'Anghami', 'Deezer']
+
+/** The mastering profiles, as named in the Mastering Studio. */
+const PROFILES = [
+  tk('Pop'), tk('Arabic pop / Raï / Chaabi'), tk('Trap'), tk('Modern rap'), tk('Drill'), tk('Hip-hop / Boom bap'),
+  tk('R&B'), tk('Electronic / Club'), tk('Rock'), tk('Acoustic / Jazz / Classical'), tk('Streaming, balanced'), tk('Loud master'),
 ]
 
 const BLURB: Record<string, string> = {
@@ -101,6 +111,8 @@ export default function Home() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // the title's second line, split around the platform name that rolls
+  const [titleBefore, titleAfter = ''] = t('A master ready for {platform} comes out.').split('{platform}')
   const plan = plans?.find((p) => p.id === choice)
   const paid = choice !== 'free'
 
@@ -185,8 +197,12 @@ export default function Home() {
             <span className="rounded-full bg-brand px-2 py-0.5 font-semibold text-ink">{t('New')}</span>
             {t('Room calibration')}
           </a>
-          <h1 className="mx-auto mt-7 max-w-4xl font-serif text-[3.1rem] leading-[0.98] tracking-[-0.02em] text-fg md:text-[5.6rem]">
-            {t('Your mix goes in.')}<br />{t('A master ready for streaming comes out.')}
+          <h1 className="mx-auto mt-7 max-w-5xl font-serif text-[2.6rem] leading-[0.98] tracking-[-0.02em] text-fg min-[400px]:text-[3.1rem] md:text-[5.6rem]">
+            <span className="sr-only">{t('Your mix goes in.')} {t('A master ready for streaming comes out.')}</span>
+            <span aria-hidden="true">{t('Your mix goes in.')}<br />{titleBefore}</span><br />
+            <RollingLine items={[t('streaming'), ...PLATFORMS].map((p) => (
+              <><bdi className="rolling-word text-brand">{p}</bdi>{titleAfter}</>
+            ))} className="max-[400px]:text-[0.86em]" />
           </h1>
           <p className="mx-auto mt-6 max-w-xl text-lg leading-relaxed text-fg-muted">
             {t('Analysis, corrections and mastering in your browser. Every measurement is real, every process is checked, and your original file is never touched.')}
@@ -204,7 +220,7 @@ export default function Home() {
                 <span className="text-sm font-medium">Mastering Studio</span>
                 <span className="ms-auto hidden rounded-full border border-brand/40 bg-brand-deep px-2.5 py-0.5 text-xs text-brand sm:inline">{t('Pop profile, target {lufs} LUFS', { lufs: '\u2066-11\u2069' })}</span>
               </div>
-              <div className="p-4 md:p-6"><MasterSplit /></div>
+              <div className="p-4 md:p-6"><MasterSplit auto /></div>
             </div>
           </div>
           <ul className="mx-auto mt-10 grid max-w-[1080px] gap-x-8 gap-y-2 text-start text-sm text-fg-muted sm:grid-cols-3">
@@ -213,6 +229,22 @@ export default function Home() {
             <li><span className="font-semibold text-fg">{t('Original untouched.')}</span> {t('Every process creates a new file.')}</li>
           </ul>
         </section>
+
+        <div className="marquee-band relative flex flex-col gap-3 border-y border-ink-700 py-4 sm:flex-row sm:items-center sm:gap-6">
+          <span className="label shrink-0 px-5 md:ps-10">{t('12 genre profiles')}</span>
+          <ul className="sr-only">{PROFILES.map((p) => <li key={p}>{t(p)}</li>)}</ul>
+          <div aria-hidden="true" className="w-full min-w-0 flex-1 overflow-hidden [mask-image:linear-gradient(90deg,transparent,#000_8%,#000_92%,transparent)]">
+            <div className="marquee flex w-max font-display text-[15px] text-fg-muted">
+              {[0, 1].map((copy) => (
+                <span key={copy} data-copy={copy} className="flex shrink-0">
+                  {PROFILES.map((p) => (
+                    <span key={p} className="flex items-center gap-8 whitespace-nowrap pe-8">{t(p)}<i className="h-1 w-1 rounded-full bg-brand" /></span>
+                  ))}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
       </div>
 
       <section id="etapes" className="scroll-mt-20 border-y border-ink-700 bg-ink-800/60">
