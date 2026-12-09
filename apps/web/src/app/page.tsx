@@ -4,6 +4,8 @@ import { useEffect, useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { MasterSplit } from '@/components/home/master-split'
 import { RollingLine } from '@/components/home/rolling-line'
+import { AnalysisReport } from '@/components/home/analysis-report'
+import { BeforeAfter } from '@/components/home/before-after'
 import { Logo, LogoMark } from '@/components/logo'
 import { Input } from '@/components/ui/input'
 import { ApiError } from '@/lib/api'
@@ -247,36 +249,12 @@ export default function Home() {
         </div>
       </div>
 
-      <section id="etapes" className="scroll-mt-20 border-y border-ink-700 bg-ink-800/60">
-        <div className="mx-auto max-w-[1180px] px-5 py-20">
-          <h2 className="max-w-2xl font-serif text-4xl leading-tight md:text-5xl">{t('From mix to master, in five steps')}</h2>
-          <ol className="mt-10 grid gap-8 md:grid-cols-5 md:gap-5">
-            {STEPS.map(([title, d], i) => (
-              <li key={title} className="relative md:pt-10">
-                <div className="flex items-center gap-3 md:absolute md:inset-x-0 md:top-0">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-brand font-display text-sm font-semibold text-brand">{i + 1}</span>
-                  {i < STEPS.length - 1 && <span aria-hidden="true" className="hidden h-px flex-1 bg-ink-500 md:block" />}
-                </div>
-                <h3 className="mt-3 font-display text-lg font-semibold md:mt-0">{t(title)}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-fg-muted">{t(d)}</p>
-              </li>
-            ))}
-          </ol>
-          <div className="mt-14 grid gap-6 md:grid-cols-2">
-            <div className="rounded-xl border border-ink-600 p-6">
-              <h3 className="font-display text-xl font-semibold">{t('Reference Studio')}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-fg-muted">
-                {t('Compare your mix with a track you love, level-matched and region by region (sub, bass, mids, highs, air, stereo width), then master toward that sound.')}
-              </p>
-            </div>
-            <div className="rounded-xl border border-ink-600 p-6">
-              <h3 className="font-display text-xl font-semibold">{t('Room calibration')}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-fg-muted">
-                {t('Measure your room with a microphone, find its resonances and listen through a correction that never touches your files.')}
-              </p>
-            </div>
-          </div>
+      <section id="analyse" className="mx-auto max-w-[1180px] scroll-mt-20 px-5 pb-4 pt-20">
+        <div className="grid items-end gap-4 md:grid-cols-2">
+          <h2 className="font-serif text-4xl leading-tight md:text-5xl">{t('A full report for every mix')}</h2>
+          <p className="text-fg-muted md:text-end">{t('Loudness (LUFS), true peak, dynamics, spectrum, stereo. Mix Doctor spots boomy bass, muddy mids, harsh sibilance and resonances.')}</p>
         </div>
+        <div className="mt-8"><AnalysisReport /></div>
       </section>
 
       <section id="offres" className="mx-auto max-w-[1180px] scroll-mt-20 px-5 py-20">
@@ -385,6 +363,40 @@ export default function Home() {
         {!open && plans && plans.length > 0 && (
           <p className="mt-5 text-center text-sm text-fg-muted">{t('Online payment opens soon. Create your free account now: you will move to a paid plan from your account.')}</p>
         )}
+      </section>
+
+      <div id="avant-apres" className="scroll-mt-20 border-t border-ink-700"><BeforeAfter /></div>
+
+      <section id="etapes" className="scroll-mt-20 border-y border-ink-700 bg-ink-800/60">
+        <div className="mx-auto max-w-[1180px] px-5 py-20">
+          <h2 className="max-w-2xl font-serif text-4xl leading-tight md:text-5xl">{t('From mix to master, in five steps')}</h2>
+          <ol className="mt-10 grid gap-8 md:grid-cols-5 md:gap-5">
+            {STEPS.map(([title, d], i) => (
+              <li key={title} className="relative md:pt-10">
+                <div className="flex items-center gap-3 md:absolute md:inset-x-0 md:top-0">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-brand font-display text-sm font-semibold text-brand">{i + 1}</span>
+                  {i < STEPS.length - 1 && <span aria-hidden="true" className="hidden h-px flex-1 bg-ink-500 md:block" />}
+                </div>
+                <h3 className="mt-3 font-display text-lg font-semibold md:mt-0">{t(title)}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-fg-muted">{t(d)}</p>
+              </li>
+            ))}
+          </ol>
+          <div className="mt-14 grid gap-6 md:grid-cols-2">
+            <div className="rounded-xl border border-ink-600 p-6">
+              <h3 className="font-display text-xl font-semibold">{t('Reference Studio')}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-fg-muted">
+                {t('Compare your mix with a track you love, level-matched and region by region (sub, bass, mids, highs, air, stereo width), then master toward that sound.')}
+              </p>
+            </div>
+            <div className="rounded-xl border border-ink-600 p-6">
+              <h3 className="font-display text-xl font-semibold">{t('Room calibration')}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-fg-muted">
+                {t('Measure your room with a microphone, find its resonances and listen through a correction that never touches your files.')}
+              </p>
+            </div>
+          </div>
+        </div>
       </section>
 
       <section id="inscription" className="scroll-mt-20 border-t border-ink-700 bg-ink-800/60">

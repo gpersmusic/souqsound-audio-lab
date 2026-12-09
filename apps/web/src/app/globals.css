@@ -20,7 +20,7 @@ html { scroll-behavior: smooth; }
 /* charts are drawn left to right (low to high frequency, start to end of the track) in every language */
 .recharts-wrapper { direction: ltr; }
 
-/* home hero: the rolling platform name in the title (Arabic glyphs need a taller line) */
+/* home: the rolling platform name in the title and the before/after headline (Arabic glyphs need a taller line and no slant) */
 .rolling-line { --roll-h: 1.08em; }
 :lang(ar) .rolling-line { --roll-h: 1.3em; }
 .rolling-word { font-style: italic; }
