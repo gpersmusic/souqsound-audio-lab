@@ -3,6 +3,9 @@ import Link from 'next/link'
 import { useEffect, useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { MasterSplit } from '@/components/home/master-split'
+import { RollingLine } from '@/components/home/rolling-line'
+import { AnalysisReport } from '@/components/home/analysis-report'
+import { BeforeAfter } from '@/components/home/before-after'
 import { Logo, LogoMark } from '@/components/logo'
 import { Input } from '@/components/ui/input'
 import { ApiError } from '@/lib/api'
@@ -28,6 +31,15 @@ const FAQ = [
   [tk('Can I cancel whenever I want?'), tk('Yes. On the monthly plan you stop whenever you like from your settings and keep access until the end of the paid month. The yearly plan costs up to 40% less than twelve months.')],
   [tk('Are the numbers reliable?'), tk('Loudness and true peak follow the ITU-R BS.1770 and EBU R128 standards. Every master is measured again after processing, and an export that does not match its source is not offered.')],
   [tk('What can I do for free?'), tk('Analyse your mixes and use Mix Doctor and the Reference Studio without limits. The Discovery plan includes one mix, master or correction, which you download as MP3.')],
+]
+
+/** Names shown as they are in every language. */
+const PLATFORMS = ['Spotify', 'Apple Music', 'YouTube', 'Anghami', 'Deezer']
+
+/** The mastering profiles, as named in the Mastering Studio. */
+const PROFILES = [
+  tk('Pop'), tk('Arabic pop / Raï / Chaabi'), tk('Trap'), tk('Modern rap'), tk('Drill'), tk('Hip-hop / Boom bap'),
+  tk('R&B'), tk('Electronic / Club'), tk('Rock'), tk('Acoustic / Jazz / Classical'), tk('Streaming, balanced'), tk('Loud master'),
 ]
 
 const BLURB: Record<string, string> = {
@@ -101,6 +113,8 @@ export default function Home() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // the title's second line, split around the platform name that rolls
+  const [titleBefore, titleAfter = ''] = t('A master ready for {platform} comes out.').split('{platform}')
   const plan = plans?.find((p) => p.id === choice)
   const paid = choice !== 'free'
 
@@ -185,8 +199,12 @@ export default function Home() {
             <span className="rounded-full bg-brand px-2 py-0.5 font-semibold text-ink">{t('New')}</span>
             {t('Room calibration')}
           </a>
-          <h1 className="mx-auto mt-7 max-w-4xl font-serif text-[3.1rem] leading-[0.98] tracking-[-0.02em] text-fg md:text-[5.6rem]">
-            {t('Your mix goes in.')}<br />{t('A master ready for streaming comes out.')}
+          <h1 className="mx-auto mt-7 max-w-5xl font-serif text-[2.6rem] leading-[0.98] tracking-[-0.02em] text-fg min-[400px]:text-[3.1rem] md:text-[5.6rem]">
+            <span className="sr-only">{t('Your mix goes in.')} {t('A master ready for streaming comes out.')}</span>
+            <span aria-hidden="true">{t('Your mix goes in.')}<br />{titleBefore}</span><br />
+            <RollingLine items={[t('streaming'), ...PLATFORMS].map((p) => (
+              <><bdi className="rolling-word text-brand">{p}</bdi>{titleAfter}</>
+            ))} className="max-[400px]:text-[0.86em]" />
           </h1>
           <p className="mx-auto mt-6 max-w-xl text-lg leading-relaxed text-fg-muted">
             {t('Analysis, corrections and mastering in your browser. Every measurement is real, every process is checked, and your original file is never touched.')}
@@ -204,7 +222,7 @@ export default function Home() {
                 <span className="text-sm font-medium">Mastering Studio</span>
                 <span className="ms-auto hidden rounded-full border border-brand/40 bg-brand-deep px-2.5 py-0.5 text-xs text-brand sm:inline">{t('Pop profile, target {lufs} LUFS', { lufs: '\u2066-11\u2069' })}</span>
               </div>
-              <div className="p-4 md:p-6"><MasterSplit /></div>
+              <div className="p-4 md:p-6"><MasterSplit auto /></div>
             </div>
           </div>
           <ul className="mx-auto mt-10 grid max-w-[1080px] gap-x-8 gap-y-2 text-start text-sm text-fg-muted sm:grid-cols-3">
@@ -213,38 +231,30 @@ export default function Home() {
             <li><span className="font-semibold text-fg">{t('Original untouched.')}</span> {t('Every process creates a new file.')}</li>
           </ul>
         </section>
-      </div>
 
-      <section id="etapes" className="scroll-mt-20 border-y border-ink-700 bg-ink-800/60">
-        <div className="mx-auto max-w-[1180px] px-5 py-20">
-          <h2 className="max-w-2xl font-serif text-4xl leading-tight md:text-5xl">{t('From mix to master, in five steps')}</h2>
-          <ol className="mt-10 grid gap-8 md:grid-cols-5 md:gap-5">
-            {STEPS.map(([title, d], i) => (
-              <li key={title} className="relative md:pt-10">
-                <div className="flex items-center gap-3 md:absolute md:inset-x-0 md:top-0">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-brand font-display text-sm font-semibold text-brand">{i + 1}</span>
-                  {i < STEPS.length - 1 && <span aria-hidden="true" className="hidden h-px flex-1 bg-ink-500 md:block" />}
-                </div>
-                <h3 className="mt-3 font-display text-lg font-semibold md:mt-0">{t(title)}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-fg-muted">{t(d)}</p>
-              </li>
-            ))}
-          </ol>
-          <div className="mt-14 grid gap-6 md:grid-cols-2">
-            <div className="rounded-xl border border-ink-600 p-6">
-              <h3 className="font-display text-xl font-semibold">{t('Reference Studio')}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-fg-muted">
-                {t('Compare your mix with a track you love, level-matched and region by region (sub, bass, mids, highs, air, stereo width), then master toward that sound.')}
-              </p>
-            </div>
-            <div className="rounded-xl border border-ink-600 p-6">
-              <h3 className="font-display text-xl font-semibold">{t('Room calibration')}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-fg-muted">
-                {t('Measure your room with a microphone, find its resonances and listen through a correction that never touches your files.')}
-              </p>
+        <div className="marquee-band relative flex flex-col gap-3 border-y border-ink-700 py-4 sm:flex-row sm:items-center sm:gap-6">
+          <span className="label shrink-0 px-5 md:ps-10">{t('12 genre profiles')}</span>
+          <ul className="sr-only">{PROFILES.map((p) => <li key={p}>{t(p)}</li>)}</ul>
+          <div aria-hidden="true" className="w-full min-w-0 flex-1 overflow-hidden [mask-image:linear-gradient(90deg,transparent,#000_8%,#000_92%,transparent)]">
+            <div className="marquee flex w-max font-display text-[15px] text-fg-muted">
+              {[0, 1].map((copy) => (
+                <span key={copy} data-copy={copy} className="flex shrink-0">
+                  {PROFILES.map((p) => (
+                    <span key={p} className="flex items-center gap-8 whitespace-nowrap pe-8">{t(p)}<i className="h-1 w-1 rounded-full bg-brand" /></span>
+                  ))}
+                </span>
+              ))}
             </div>
           </div>
         </div>
+      </div>
+
+      <section id="analyse" className="mx-auto max-w-[1180px] scroll-mt-20 px-5 pb-4 pt-20">
+        <div className="grid items-end gap-4 md:grid-cols-2">
+          <h2 className="font-serif text-4xl leading-tight md:text-5xl">{t('A full report for every mix')}</h2>
+          <p className="text-fg-muted md:text-end">{t('Loudness (LUFS), true peak, dynamics, spectrum, stereo. Mix Doctor spots boomy bass, muddy mids, harsh sibilance and resonances.')}</p>
+        </div>
+        <div className="mt-8"><AnalysisReport /></div>
       </section>
 
       <section id="offres" className="mx-auto max-w-[1180px] scroll-mt-20 px-5 py-20">
@@ -353,6 +363,40 @@ export default function Home() {
         {!open && plans && plans.length > 0 && (
           <p className="mt-5 text-center text-sm text-fg-muted">{t('Online payment opens soon. Create your free account now: you will move to a paid plan from your account.')}</p>
         )}
+      </section>
+
+      <div id="avant-apres" className="scroll-mt-20 border-t border-ink-700"><BeforeAfter /></div>
+
+      <section id="etapes" className="scroll-mt-20 border-y border-ink-700 bg-ink-800/60">
+        <div className="mx-auto max-w-[1180px] px-5 py-20">
+          <h2 className="max-w-2xl font-serif text-4xl leading-tight md:text-5xl">{t('From mix to master, in five steps')}</h2>
+          <ol className="mt-10 grid gap-8 md:grid-cols-5 md:gap-5">
+            {STEPS.map(([title, d], i) => (
+              <li key={title} className="relative md:pt-10">
+                <div className="flex items-center gap-3 md:absolute md:inset-x-0 md:top-0">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-brand font-display text-sm font-semibold text-brand">{i + 1}</span>
+                  {i < STEPS.length - 1 && <span aria-hidden="true" className="hidden h-px flex-1 bg-ink-500 md:block" />}
+                </div>
+                <h3 className="mt-3 font-display text-lg font-semibold md:mt-0">{t(title)}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-fg-muted">{t(d)}</p>
+              </li>
+            ))}
+          </ol>
+          <div className="mt-14 grid gap-6 md:grid-cols-2">
+            <div className="rounded-xl border border-ink-600 p-6">
+              <h3 className="font-display text-xl font-semibold">{t('Reference Studio')}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-fg-muted">
+                {t('Compare your mix with a track you love, level-matched and region by region (sub, bass, mids, highs, air, stereo width), then master toward that sound.')}
+              </p>
+            </div>
+            <div className="rounded-xl border border-ink-600 p-6">
+              <h3 className="font-display text-xl font-semibold">{t('Room calibration')}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-fg-muted">
+                {t('Measure your room with a microphone, find its resonances and listen through a correction that never touches your files.')}
+              </p>
+            </div>
+          </div>
+        </div>
       </section>
 
       <section id="inscription" className="scroll-mt-20 border-t border-ink-700 bg-ink-800/60">
