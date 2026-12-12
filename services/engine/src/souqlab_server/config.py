@@ -41,6 +41,7 @@ class Settings:
     souqsound_verify_url: str | None = None
     souqsound_verify_secret: str | None = None
     billing_enforced: bool = False  # plan limits apply only once this is on
+    plugin_version: str | None = None  # installers in storage under plugins/releases/<version>/
 
 
 @lru_cache
@@ -71,4 +72,5 @@ def get_settings() -> Settings:
         souqsound_verify_url=_env("SOUQSOUND_VERIFY_URL") or None,
         souqsound_verify_secret=_env("SOUQSOUND_VERIFY_SECRET") or None,
         billing_enforced=(_env("BILLING_ENFORCED", "") or "").lower() in ("1", "true", "yes"),
+        plugin_version=_env("PLUGIN_VERSION") or None,
     )

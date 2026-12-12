@@ -6,6 +6,7 @@ import { MasterSplit } from '@/components/home/master-split'
 import { RollingLine } from '@/components/home/rolling-line'
 import { AnalysisReport } from '@/components/home/analysis-report'
 import { BeforeAfter } from '@/components/home/before-after'
+import { PluginsSection } from '@/components/home/plugins-section'
 import { Logo, LogoMark } from '@/components/logo'
 import { Input } from '@/components/ui/input'
 import { ApiError } from '@/lib/api'
@@ -57,11 +58,11 @@ function perks(p: Plan, t: T): { lead?: string; items: string[] } {
   ] }
   if (p.id === 'artist') return { items: [
     t('Unlimited masters'), t('Unlimited projects: singles, EPs and albums'),
-    t('Unlimited downloads in WAV 16-bit and MP3 320'), t('{n} GB of storage', { n: p.storage_gb }),
+    t('Unlimited downloads in WAV 16-bit and MP3 320'), t('Master SE plugin for your DAW'), t('{n} GB of storage', { n: p.storage_gb }),
   ] }
   if (p.id === 'professional') return { lead: t('Everything in {plan}, plus:', { plan: t('Artist') }), items: [
     t('Corrections after mastering (Mix Doctor applied)'), t('Every format: WAV 24-bit and 32-bit float, FLAC'),
-    t('Your own mastering profiles'), t('{n} GB of storage', { n: p.storage_gb }),
+    t('Your own mastering profiles'), t('The 4 plugins for your DAW (VST3, AU)'), t('{n} GB of storage', { n: p.storage_gb }),
   ] }
   return { lead: t('Everything in {plan}, plus:', { plan: t('Professional') }), items: [
     t('Priority processing queue'), t('Several users and white label, on request'),
@@ -80,6 +81,7 @@ function compareRows(t: T): [string, (p: Plan) => string | boolean][] {
     [t('Storage'), (p) => t('{n} GB', { n: p.storage_gb })],
     [t('Priority processing queue'), (p) => p.priority],
     [t('Several users and white label'), (p) => (p.id === 'partner' ? t('On request') : false)],
+    [t('Plugins for your DAW (VST3, AU)'), (p) => (p.id === 'artist' ? t('Master SE') : p.id === 'professional' || p.id === 'partner' ? t('Complete bundle') : false)],
   ]
 }
 
@@ -178,6 +180,7 @@ export default function Home() {
             <nav aria-label={t('Home')} className="flex items-center gap-1 text-sm sm:gap-5">
               <a href="#etapes" className="hidden text-fg-muted hover:text-fg md:inline">{t('How it works')}</a>
               <a href="#offres" className="hidden text-fg-muted hover:text-fg sm:inline">{t('Plans')}</a>
+              <a href="#plugins" className="hidden text-fg-muted hover:text-fg md:inline">{t('Plugins')}</a>
               <a href="#questions" className="hidden text-fg-muted hover:text-fg lg:inline">{t('Questions')}</a>
               <LanguageSwitcher compact />
               {signedIn
@@ -364,6 +367,8 @@ export default function Home() {
           <p className="mt-5 text-center text-sm text-fg-muted">{t('Online payment opens soon. Create your free account now: you will move to a paid plan from your account.')}</p>
         )}
       </section>
+
+      <PluginsSection souqsound={souqsound} signedIn={signedIn} />
 
       <div id="avant-apres" className="scroll-mt-20 border-t border-ink-700"><BeforeAfter /></div>
 
