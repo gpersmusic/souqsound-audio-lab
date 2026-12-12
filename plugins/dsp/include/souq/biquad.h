@@ -42,6 +42,8 @@ private:
 class Cascade {
 public:
     void setSections(const std::vector<BiquadCoefs>& sections);
+    // replaces one section's coefficients, keeping its state (no allocation)
+    void setSection(size_t i, const BiquadCoefs& c) { if (i < stages_.size()) stages_[i].setCoefs(c); }
     void reset();
     inline double process(double x) {
         for (auto& s : stages_) x = s.process(x);

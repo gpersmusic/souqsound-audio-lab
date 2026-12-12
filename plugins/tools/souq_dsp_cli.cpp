@@ -6,6 +6,11 @@
 //   souq_dsp_cli pass <low|high> <in> <out> <sr> <ch> <f> <order>
 //   souq_dsp_cli limiter <in> <out> <sr> <ch> <ceiling_dbtp> <release_ms> <lookahead_ms>
 //     (output is aligned: the latency is removed, zeros are fed after the end)
+//   souq_dsp_cli doctor <in> <sr> <ch>                    -> Mix Doctor measurements + diagnosis (JSON)
+//   souq_dsp_cli room <apo.txt> <in> <out> <sr> <ch> <amount>  -> applies a Room correction file
+//   souq_dsp_cli pitch <in> <sr>                          -> median detected pitch (mono file)
+//   souq_dsp_cli vocal <in> <out> <sr> <ch> <style> <key> <scale> <tune> <doubles> <delay> <space> <warmth> <deess> <mix>
+//     (stereo output; latency on stderr)
 //   souq_dsp_cli compressor <in> <out> <sr> <ch> <thr> <ratio> <att> <rel> <knee> <makeup> <mix>
 #include <cmath>
 #include <cstdio>
@@ -22,6 +27,12 @@
 #include "souq/limiter.h"
 #include "souq/loudness.h"
 #include "souq/master_chain.h"
+#include "souq/mix_analysis.h"
+#include "souq/correction_chain.h"
+#include "souq/room_correction.h"
+#include "souq/vocal.h"
+#include <algorithm>
+#include <sstream>
 #include "souq/stereo.h"
 #include "souq/truepeak.h"
 
@@ -169,6 +180,141 @@ int main(int argc, char** argv) {
             std::vector<double> y(x.begin() + static_cast<long>(lat * ch), x.end());
             writeRaw(argv[3], y);
             std::cerr << "latency " << lat << " max_gr " << lim.maxGainReductionDb() << "\n";
+            return 0;
+        }
+        if (cmd == "doctor") {
+            auto x = readRaw(argv[2]);
+            const double sr = std::atof(argv[3]);
+            const int ch = std::atoi(argv[4]);
+            const int frames = static_cast<int>(x.size() / ch);
+            MixAnalyzer a;
+            a.prepare(sr, ch);
+            std::vector<std::vector<double>> buf(ch, std::vector<double>(997));
+            std::vector<const double*> ptr(ch);
+            for (int start = 0; start < frames; start += 997) {
+                const int n = std::min(997, frames - start);
+                for (int c = 0; c < ch; ++c) {
+                    for (int i = 0; i < n; ++i) buf[c][i] = x[static_cast<size_t>(start + i) * ch + c];
+                    ptr[c] = buf[c].data();
+                }
+                a.process(ptr.data(), n);
+            }
+            const auto m = a.measurements();
+            const auto d = diagnoseMix(m);
+            auto arr = [](const std::vector<std::optional<double>>& v) {
+                std::string o = "[";
+                for (size_t i = 0; i < v.size(); ++i) o += (i ? "," : "") + num(v[i]);
+                return o + "]";
+            };
+            std::vector<std::optional<double>> centers(m.bandCentersHz.begin(), m.bandCentersHz.end());
+            std::cout << "{\"integrated_lufs\":" << num(m.integratedLufs) << ",\"lra\":" << num(m.loudnessRangeLu)
+                      << ",\"true_peak\":" << num(m.truePeakDbtp) << ",\"plr\":" << num(m.plrDb)
+                      << ",\"centers\":" << arr(centers) << ",\"levels\":" << arr(m.bandLevelsDbfs)
+                      << ",\"correlation\":" << num(m.correlation) << ",\"low_corr\":" << num(m.lowBandCorrelation)
+                      << ",\"neg_share\":" << num(m.negativeCorrelationShare) << ",\"dc\":" << arr(m.dcOffsetDbfs)
+                      << ",\"clips\":" << m.clipEvents << ",\"infrasonic\":" << num(m.infrasonicShareDb)
+                      << ",\"bandwidth\":" << num(d.bandwidthLimitHz) << ",\"trend\":" << arr(d.trendDbfs)
+                      << ",\"deviation\":" << arr(d.deviationDb) << ",\"issues\":[";
+            for (size_t i = 0; i < d.issues.size(); ++i) {
+                const auto& is = d.issues[i];
+                const char* sev[] = {"high", "medium", "low"};
+                std::cout << (i ? "," : "") << "{\"type\":\"" << is.type << "\",\"severity\":\"" << sev[static_cast<int>(is.severity)]
+                          << "\",\"measured\":" << num(is.measured) << ",\"freq\":" << num(is.correction.freqHz)
+                          << ",\"gain\":" << num(is.correction.gainDb) << ",\"q\":" << num(is.correction.q) << "}";
+            }
+            std::cout << "]}" << std::endl;
+            return 0;
+        }
+        if (cmd == "chain") {  // chain <in> <out> <sr> <ch> <type:freq:gain:q:order>...
+            auto x = readRaw(argv[2]);
+            const double sr = std::atof(argv[4]);
+            const int ch = std::atoi(argv[5]);
+            std::vector<Correction> mods;
+            for (int k = 6; k < argc; ++k) {
+                char t[32]; double f, g, q; int o;
+                if (std::sscanf(argv[k], "%31[^:]:%lf:%lf:%lf:%d", t, &f, &g, &q, &o) != 5) return 3;
+                const std::string ts = t;
+                Correction c;
+                c.type = ts == "peaking_eq" ? CorrectionType::peakingEq : ts == "high_shelf" ? CorrectionType::highShelf
+                       : ts == "highpass" ? CorrectionType::highpass : ts == "dc_remove" ? CorrectionType::dcRemove
+                       : ts == "bass_mono" ? CorrectionType::bassMono : CorrectionType::none;
+                c.freqHz = f; c.gainDb = g; c.q = q; c.order = o; c.amount = 1.0;
+                mods.push_back(c);
+            }
+            CorrectionChain chain;
+            chain.prepare(sr, ch);
+            chain.configure(mods);
+            const int frames = static_cast<int>(x.size() / ch);
+            std::vector<std::vector<double>> buf(ch, std::vector<double>(frames));
+            for (int i = 0; i < frames; ++i) for (int c = 0; c < ch; ++c) buf[c][i] = x[static_cast<size_t>(i) * ch + c];
+            std::vector<double*> ptr(ch);
+            for (int c = 0; c < ch; ++c) ptr[c] = buf[c].data();
+            chain.process(ptr.data(), frames);
+            for (int i = 0; i < frames; ++i) for (int c = 0; c < ch; ++c) x[static_cast<size_t>(i) * ch + c] = buf[c][i];
+            writeRaw(argv[3], x);
+            return 0;
+        }
+        if (cmd == "room") {
+            std::ifstream f(argv[2]);
+            std::stringstream ss;
+            ss << f.rdbuf();
+            RoomProfile prof;
+            if (!parseEqualizerApo(ss.str(), prof)) return 4;
+            auto x = readRaw(argv[3]);
+            const double sr = std::atof(argv[5]);
+            const int ch = std::atoi(argv[6]);
+            RoomCorrection rc;
+            rc.prepare(sr, ch, prof, std::atof(argv[7]));
+            const int frames = static_cast<int>(x.size() / ch);
+            std::vector<std::vector<double>> buf(ch, std::vector<double>(frames));
+            for (int i = 0; i < frames; ++i) for (int c = 0; c < ch; ++c) buf[c][i] = x[static_cast<size_t>(i) * ch + c];
+            std::vector<double*> ptr(ch);
+            for (int c = 0; c < ch; ++c) ptr[c] = buf[c].data();
+            rc.process(ptr.data(), frames);
+            for (int i = 0; i < frames; ++i) for (int c = 0; c < ch; ++c) x[static_cast<size_t>(i) * ch + c] = buf[c][i];
+            writeRaw(argv[4], x);
+            std::cerr << prof.left.size() << " " << prof.right.size() << std::endl;
+            return 0;
+        }
+        if (cmd == "pitch") {
+            auto x = readRaw(argv[2]);
+            PitchDetector d;
+            d.prepare(std::atof(argv[3]));
+            std::vector<double> f;
+            for (double v : x) if (d.push(v) && d.frequencyHz() > 0) f.push_back(d.frequencyHz());
+            if (f.empty()) { std::cout << "{\"hz\":null,\"voiced\":0}" << std::endl; return 0; }
+            std::sort(f.begin(), f.end());
+            std::cout << "{\"hz\":" << num(f[f.size() / 2]) << ",\"voiced\":" << f.size() << "}" << std::endl;
+            return 0;
+        }
+        if (cmd == "vocal") {
+            auto x = readRaw(argv[2]);
+            const double sr = std::atof(argv[4]);
+            const int ch = std::atoi(argv[5]);
+            VocalSettings vs;
+            vs.style = std::atoi(argv[6]);
+            vs.key = std::atoi(argv[7]);
+            vs.scale = static_cast<Scale>(std::atoi(argv[8]));
+            vs.tune = std::atof(argv[9]); vs.doubles = std::atof(argv[10]); vs.delay = std::atof(argv[11]);
+            vs.space = std::atof(argv[12]); vs.warmth = std::atof(argv[13]); vs.deess = std::atof(argv[14]); vs.mix = std::atof(argv[15]);
+            VocalChain vc;
+            vc.prepare(sr);
+            vc.set(vs);
+            const int frames = static_cast<int>(x.size() / ch);
+            std::vector<double> out(static_cast<size_t>(frames) * 2);
+            std::vector<double> l(512), r(512), ol(512), orr(512);
+            for (int start = 0; start < frames; start += 512) {
+                const int n = std::min(512, frames - start);
+                for (int i = 0; i < n; ++i) {
+                    l[i] = x[static_cast<size_t>(start + i) * ch];
+                    r[i] = x[static_cast<size_t>(start + i) * ch + (ch > 1 ? 1 : 0)];
+                }
+                const double* in[2] = {l.data(), r.data()};
+                vc.process(in, ch, ol.data(), orr.data(), n);
+                for (int i = 0; i < n; ++i) { out[static_cast<size_t>(start + i) * 2] = ol[i]; out[static_cast<size_t>(start + i) * 2 + 1] = orr[i]; }
+            }
+            writeRaw(argv[3], out);
+            std::cerr << vc.latencySamples() << std::endl;
             return 0;
         }
         if (cmd == "compressor") {

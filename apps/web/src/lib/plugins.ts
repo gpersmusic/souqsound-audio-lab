@@ -22,15 +22,29 @@ export type MyPlugins = {
 }
 
 /** What each plugin does, and where it stands. English text as translation keys. */
-export const PLUGIN_INFO: Record<PluginId, { name: string; blurb: string; ready: boolean }> = {
-  master: { name: 'SouqSound Master', ready: true,
-    blurb: tk('The Lab’s mastering in your DAW: 12 genre profiles, glue compression, mono bass, true-peak limiter and a Learn button that reaches your loudness target.') },
-  mix_doctor: { name: 'SouqSound Mix Doctor', ready: false,
-    blurb: tk('Listens to your mix in the session, sends it to the Lab and brings back the diagnosis and a correction chain ready to apply.') },
-  room: { name: 'SouqSound Room', ready: false,
-    blurb: tk('Loads your room calibration from your account and corrects your monitoring, on the master bus only while you listen.') },
-  vocal_styles: { name: 'SouqSound Vocal Styles', ready: false,
-    blurb: tk('A complete vocal chain with ready-made mix styles: pitch correction, doubles, delays and reverbs, with a few big knobs.') },
+export type PluginCategory = 'mastering' | 'mix' | 'monitoring' | 'vocal'
+export const PLUGIN_INFO: Record<PluginId, {
+  name: string; short: string; category: PluginCategory; tagline: string; blurb: string; features: string[]; ready: boolean
+}> = {
+  master: { name: 'SouqSound Master', short: 'Master', category: 'mastering', ready: true,
+    tagline: tk('Mastering'),
+    blurb: tk('The Lab’s mastering in your DAW: 12 genre profiles, glue compression, mono bass, true-peak limiter and a Learn button that reaches your loudness target.'),
+    features: [tk('12 genre profiles, the same as the Lab'), tk('Learn: plays your song and sets the gain for your loudness target'), tk('True-peak limiter with look-ahead'), tk('A/B at matched loudness')] },
+  mix_doctor: { name: 'SouqSound Mix Doctor', short: 'Mix Doctor', category: 'mix', ready: true,
+    tagline: tk('Mix diagnosis'),
+    blurb: tk('Listens to your mix on the master bus and gives the same diagnosis as the Lab: boomy bass, muddy low mids, harsh highs, off-centre low end, clipping. One click switches on the correction chain.'),
+    features: [tk('The Lab’s diagnosis rules, measured in real time'), tk('Spectrum against your mix’s own trend'), tk('Each correction can be switched on or off'), tk('Loudness, true peak and stereo at a glance')] },
+  room: { name: 'SouqSound Room', short: 'Room', category: 'monitoring', ready: true,
+    tagline: tk('Room correction'),
+    blurb: tk('Loads the room correction you measured in the Lab and corrects your monitoring on the master bus. It switches itself off while you export.'),
+    features: [tk('Opens the correction file exported from Room Calibration'), tk('Separate filters for the left and right speakers'), tk('Correction amount from 0 to 100 %'), tk('Bypassed automatically during offline export')] },
+  vocal_styles: { name: 'SouqSound Vocal Styles', short: 'Vocal Styles', category: 'vocal', ready: true,
+    tagline: tk('Vocal chain'),
+    blurb: tk('A complete vocal chain with seven mix styles: automatic pitch correction, doubles, delays locked to the tempo and reverbs, with a few big knobs.'),
+    features: [tk('Seven styles, from Neon Night to Raï Street'), tk('Pitch correction in your key and scale'), tk('Doubles, tempo delays and reverb in one plugin'), tk('De-esser, compression and warmth built in')] },
+}
+export const CATEGORY_LABEL: Record<PluginCategory, string> = {
+  mastering: tk('Mastering'), mix: tk('Mix'), monitoring: tk('Monitoring'), vocal: tk('Vocals'),
 }
 export const PLUGIN_IDS = Object.keys(PLUGIN_INFO) as PluginId[]
 

@@ -15,9 +15,9 @@ from .billing import ACTIVE_STATUSES, SOUQSOUND_DISCOUNT_PCT, BillingError, disc
 # it is released; the bundle includes the coming ones as they are released.
 PLUGINS: dict[str, dict] = {
     "master": {"name": "SouqSound Master", "price": 9900, "released": True},
-    "mix_doctor": {"name": "SouqSound Mix Doctor", "price": 5900, "released": False},
-    "room": {"name": "SouqSound Room", "price": 3900, "released": False},
-    "vocal_styles": {"name": "SouqSound Vocal Styles", "price": 9900, "released": False},
+    "mix_doctor": {"name": "SouqSound Mix Doctor", "price": 5900, "released": True},
+    "room": {"name": "SouqSound Room", "price": 3900, "released": True},
+    "vocal_styles": {"name": "SouqSound Vocal Styles", "price": 9900, "released": True},
 }
 BUNDLE = {"name": "SouqSound Bundle", "price": 19900, "plugins": list(PLUGINS)}
 PRODUCTS = ("bundle", *PLUGINS)
@@ -100,8 +100,8 @@ def checkout(user, product: str, member_code: str | None) -> str:
         "line_items[0][price_data][tax_behavior]": "inclusive",
         "line_items[0][price_data][product_data][name]": f"{name} · licence à vie"
                                                        + (f" (client Souqsound -{SOUQSOUND_DISCOUNT_PCT} %)" if souqsound else ""),
-        "success_url": f"{s.app_url}/plugins?purchase=success",
-        "cancel_url": f"{s.app_url}/plugins?purchase=cancelled",
+        "success_url": f"{s.app_url}/downloads?purchase=success",
+        "cancel_url": f"{s.app_url}/downloads?purchase=cancelled",
         "allow_promotion_codes": "false",
         "billing_address_collection": "required",
         "tax_id_collection[enabled]": "true",

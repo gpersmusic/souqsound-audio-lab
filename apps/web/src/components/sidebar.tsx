@@ -18,7 +18,7 @@ export const NAV = [
   { href: '/reference', label: tk('Reference Studio') },
   { href: '/room', label: tk('Room Calibration') },
   { href: '/export', label: tk('Export Center') },
-  { href: '/plugins', label: tk('Plugins') },
+  { href: '/downloads', label: tk('Downloads') },
   { href: '/settings', label: tk('Settings') },
 ]
 

@@ -49,19 +49,27 @@ jobs:
         run: |
           curl -sSL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/latest/download/${{ matrix.pluginval }}"
           if [ "$RUNNER_OS" = "Windows" ]; then 7z x -y -opluginval pluginval.zip > /dev/null; else unzip -oq pluginval.zip -d pluginval; fi
-          VST3="$(find plugins/build -name 'SouqSound Master.vst3' -maxdepth 6 | head -1)"
           if [ "$RUNNER_OS" = "macOS" ]; then PV=pluginval/pluginval.app/Contents/MacOS/pluginval;
           elif [ "$RUNNER_OS" = "Windows" ]; then PV=pluginval/pluginval.exe; else PV=pluginval/pluginval; fi
           chmod +x "$PV" || true
-          "$PV" --strictness-level 8 --skip-gui-tests --validate "$VST3"
+          for NAME in "SouqSound Master" "SouqSound Mix Doctor" "SouqSound Room" "SouqSound Vocal Styles"; do
+            VST3="$(find plugins/build -name "$NAME.vst3" -maxdepth 6 | head -1)"
+            echo "::group::$NAME"
+            "$PV" --strictness-level 8 --skip-gui-tests --validate "$VST3"
+            echo "::endgroup::"
+          done
       - name: Collect
         shell: bash
         run: |
           mkdir -p dist
-          ART="plugins/build/master/SouqSoundMaster_artefacts/Release"
-          cp -R "$ART/VST3/SouqSound Master.vst3" dist/
-          if [ -d "$ART/AU" ]; then cp -R "$ART/AU/SouqSound Master.component" dist/; fi
+          for T in Master:SouqSoundMaster:master MixDoctor:SouqSoundMixDoctor:mixdoctor Room:SouqSoundRoom:room VocalStyles:SouqSoundVocalStyles:vocalstyles; do
+            IFS=: read -r _ TARGET DIR <<< "$T"
+            ART="plugins/build/$DIR/${TARGET}_artefacts/Release"
+            cp -R "$ART"/VST3/*.vst3 dist/
+            if [ -d "$ART/AU" ]; then cp -R "$ART"/AU/*.component dist/; fi
+          done
+          ls dist
       - uses: actions/upload-artifact@v4
         with:
-          name: SouqSound-Master-${{ runner.os }}-unsigned
+          name: SouqSound-Plugins-${{ runner.os }}-unsigned
           path: dist

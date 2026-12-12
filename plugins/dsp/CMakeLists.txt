@@ -1,11 +1,16 @@
 add_library(souq_dsp STATIC
     src/biquad.cpp
     src/compressor.cpp
+    src/correction_chain.cpp
+    src/fft.cpp
     src/limiter.cpp
     src/loudness.cpp
     src/master_chain.cpp
+    src/room_correction.cpp
+    src/mix_analysis.cpp
     src/stereo.cpp
-    src/truepeak.cpp)
+    src/truepeak.cpp
+    src/vocal.cpp)
 target_include_directories(souq_dsp PUBLIC include)
 target_compile_features(souq_dsp PUBLIC cxx_std_17)
 set_target_properties(souq_dsp PROPERTIES POSITION_INDEPENDENT_CODE ON)
