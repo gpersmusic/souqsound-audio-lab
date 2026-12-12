@@ -4,6 +4,8 @@
 //   souq_dsp_cli peaking <in> <out> <sr> <ch> <f> <gain> <q>
 //   souq_dsp_cli shelf <low|high> <in> <out> <sr> <ch> <f> <gain>
 //   souq_dsp_cli pass <low|high> <in> <out> <sr> <ch> <f> <order>
+//   souq_dsp_cli limiter <in> <out> <sr> <ch> <ceiling_dbtp> <release_ms> <lookahead_ms>
+//     (output is aligned: the latency is removed, zeros are fed after the end)
 //   souq_dsp_cli compressor <in> <out> <sr> <ch> <thr> <ratio> <att> <rel> <knee> <makeup> <mix>
 #include <cmath>
 #include <cstdio>
@@ -17,7 +19,10 @@
 
 #include "souq/biquad.h"
 #include "souq/compressor.h"
+#include "souq/limiter.h"
 #include "souq/loudness.h"
+#include "souq/master_chain.h"
+#include "souq/stereo.h"
 #include "souq/truepeak.h"
 
 using namespace souq;
@@ -94,6 +99,76 @@ int main(int argc, char** argv) {
                                 std::atoi(argv[8]), sr);
             filterAll(x, ch, s);
             writeRaw(argv[3 + o], x);
+            return 0;
+        }
+        if (cmd == "master") {  // master <in> <out> <sr> <profile> <trim> <glue> <width> <loudness> <ceiling>
+            auto x = readRaw(argv[2]);
+            const double sr = std::atof(argv[4]);
+            const size_t frames = x.size() / 2;
+            MasterChain mc;
+            mc.prepare(sr, 2, 512);
+            mc.set({std::atoi(argv[5]), std::atof(argv[6]), std::atof(argv[7]), std::atof(argv[8]),
+                    std::atof(argv[9]), std::atof(argv[10])});
+            const size_t lat = static_cast<size_t>(mc.latencySamples());
+            std::vector<double> l(frames + lat, 0.0), r(frames + lat, 0.0);
+            for (size_t i = 0; i < frames; ++i) { l[i] = x[2 * i]; r[i] = x[2 * i + 1]; }
+            for (size_t start = 0; start < frames + lat; start += 512) {
+                double* ch[2] = {l.data() + start, r.data() + start};
+                mc.process(ch, 2, static_cast<int>(std::min<size_t>(512, frames + lat - start)));
+            }
+            std::vector<double> y(frames * 2);
+            for (size_t i = 0; i < frames; ++i) { y[2 * i] = l[i + lat]; y[2 * i + 1] = r[i + lat]; }
+            writeRaw(argv[3], y);
+            std::cout << "{\"input_lufs\":" << num(mc.inputMeter().integratedLufs())
+                      << ",\"pre_limiter_lufs\":" << num(mc.preLimiterMeter().integratedLufs())
+                      << ",\"output_lufs\":" << num(mc.outputMeter().integratedLufs())
+                      << ",\"true_peak_dbtp\":" << num(mc.truePeakMeter().peakDbtp()) << "}\n";
+            return 0;
+        }
+        if (cmd == "learn") {  // learn <trim> <loud> <in> <pre> <out> <target> [<h_trim> <h_loud> <h_out>]
+            MasterSettings used;
+            used.inputTrimDb = std::atof(argv[2]);
+            used.loudnessDb = std::atof(argv[3]);
+            LearnHistory h;
+            if (argc > 10) h = {true, std::atof(argv[8]), std::atof(argv[9]), std::atof(argv[10])};
+            const auto r = learnStep(used, {std::atof(argv[4]), std::atof(argv[5]), std::atof(argv[6])},
+                                     std::atof(argv[7]), h);
+            std::cout << "{\"trim\":" << r.inputTrimDb << ",\"loudness\":" << r.loudnessDb
+                      << ",\"gap\":" << r.gapLu << ",\"history_valid\":" << (h.valid ? "true" : "false") << "}\n";
+            return 0;
+        }
+        if (cmd == "stereo") {  // stereo <in> <out> <sr> <bass_hz> <amount> <width>
+            auto x = readRaw(argv[2]);
+            const size_t frames = x.size() / 2;
+            std::vector<double> l(frames), r(frames);
+            for (size_t i = 0; i < frames; ++i) { l[i] = x[2 * i]; r[i] = x[2 * i + 1]; }
+            StereoTools st;
+            st.prepare(std::atof(argv[4]));
+            st.setBassMono(std::atof(argv[5]), std::atof(argv[6]));
+            st.setWidth(std::atof(argv[7]));
+            st.process(l.data(), r.data(), static_cast<int>(frames));
+            for (size_t i = 0; i < frames; ++i) { x[2 * i] = l[i]; x[2 * i + 1] = r[i]; }
+            writeRaw(argv[3], x);
+            return 0;
+        }
+        if (cmd == "limiter") {
+            auto x = readRaw(argv[2]);
+            const double sr = std::atof(argv[4]);
+            const int ch = std::atoi(argv[5]);
+            TruePeakLimiter lim;
+            lim.prepare(sr, ch, std::atof(argv[8]));
+            lim.setCeilingDbtp(std::atof(argv[6]));
+            lim.setReleaseMs(std::atof(argv[7]));
+            const size_t lat = static_cast<size_t>(lim.latencySamples());
+            const size_t frames = x.size() / ch;
+            x.resize((frames + lat) * ch, 0.0);
+            for (size_t start = 0; start < frames + lat; start += 512) {
+                const int n = static_cast<int>(std::min<size_t>(512, frames + lat - start));
+                lim.processInterleaved(x.data() + start * ch, ch, n);
+            }
+            std::vector<double> y(x.begin() + static_cast<long>(lat * ch), x.end());
+            writeRaw(argv[3], y);
+            std::cerr << "latency " << lat << " max_gr " << lim.maxGainReductionDb() << "\n";
             return 0;
         }
         if (cmd == "compressor") {

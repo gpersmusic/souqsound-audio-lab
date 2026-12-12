@@ -97,6 +97,15 @@ void TruePeakMeter::process(const float* const* data, int frames) {
     if (blockPeak_ > peak_) peak_ = blockPeak_;
 }
 
+void TruePeakMeter::process(const double* const* data, int frames) {
+    blockPeak_ = 0.0;
+    for (int i = 0; i < frames; ++i) {
+        for (int c = 0; c < channels_; ++c) push(c, data[c][i]);
+        pos_ = (pos_ + 1) % taps_;
+    }
+    if (blockPeak_ > peak_) peak_ = blockPeak_;
+}
+
 void TruePeakMeter::processInterleaved(const double* data, int frames) {
     blockPeak_ = 0.0;
     for (int i = 0; i < frames; ++i) {

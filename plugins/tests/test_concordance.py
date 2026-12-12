@@ -105,3 +105,86 @@ def test_compressor_matches(tmp_path, p):
         ("threshold_db", "ratio", "attack_ms", "release_ms", "knee_db", "makeup_db", "mix"))])
     ref, _ = dynamics.compressor(x, 48000, **p)
     np.testing.assert_allclose(read(o, 2), ref, atol=1e-9)
+
+
+@pytest.mark.parametrize("sr,gain_db,ceiling,release", [(48000, 12.0, -1.0, 80.0), (44100, 18.0, -0.3, 50.0),
+                                                         (96000, 10.0, -1.0, 120.0)])
+def test_limiter_matches_one_offline_pass(tmp_path, sr, gain_db, ceiling, release):
+    """The streaming limiter computes the same gain as one pass of the offline one."""
+    x = music_like(sr, 4.0) * 10 ** (gain_db / 20)
+    i, o = write(tmp_path, x), tmp_path / "out.f64"
+    run(tmp_path, ["limiter", str(i), str(o), str(sr), "2", str(ceiling), str(release), "1.5"])
+    ref, _ = dynamics.limiter(x, sr, ceiling_dbtp=ceiling, release_ms=release, lookahead_ms=1.5, max_passes=1)
+    np.testing.assert_allclose(read(o, 2), ref, atol=1e-7)
+
+
+def test_limiter_output_stays_under_the_ceiling(tmp_path):
+    sr = 48000
+    x = music_like(sr, 6.0) * 10 ** (15 / 20)
+    i, o = write(tmp_path, x), tmp_path / "out.f64"
+    run(tmp_path, ["limiter", str(i), str(o), str(sr), "2", "-1.0", "80", "1.5"])
+    y = read(o, 2)
+    tp = measure_true_peak(y, sr, np.array([0, y.shape[0]])).true_peak_dbtp
+    # BS.1770 true peak (4x) stays at the ceiling; the stricter 8x estimate can read ~0.2 dB higher,
+    # which the offline limiter removes with extra passes and a stream cannot
+    assert tp <= -1.0 + 0.02
+
+
+def _rms(v):
+    return float(np.sqrt(np.mean(v ** 2)))
+
+
+def test_bass_mono_centres_the_low_end_and_keeps_the_rest(tmp_path):
+    sr = 48000
+    t = np.arange(sr * 3) / sr
+    mid = 0.3 * np.sin(2 * np.pi * 50 * t) + 0.3 * np.sin(2 * np.pi * 1000 * t)
+    side = 0.3 * np.sin(2 * np.pi * 40 * t) + 0.3 * np.sin(2 * np.pi * 3000 * t)
+    x = np.stack([mid + side, mid - side], axis=1)
+    i, o = write(tmp_path, x), tmp_path / "out.f64"
+    run(tmp_path, ["stereo", str(i), str(o), str(sr), "120", "1", "1"])
+    y = read(o, 2)[sr:]  # after the filters settle
+    s_out = 0.5 * (y[:, 0] - y[:, 1])
+    m_out = 0.5 * (y[:, 0] + y[:, 1])
+    spec = lambda v, f: 2 * abs(np.fft.rfft(v)[int(round(f * len(v) / sr))]) / len(v)
+    assert spec(s_out, 40) < 0.3 * 10 ** (-30 / 20)          # side at 40 Hz removed (> 30 dB down)
+    assert spec(s_out, 3000) == pytest.approx(0.3, rel=0.01)  # side above the crossover kept
+    assert spec(m_out, 50) == pytest.approx(0.3, rel=0.01)    # mid untouched in level
+    assert spec(m_out, 1000) == pytest.approx(0.3, rel=0.01)
+    # same as the Lab's offline bass mono in level, within 0.1 dB
+    from souqlab_dsp.process.stereo_fx import bass_mono
+    ref, _ = bass_mono(x, sr, freq_hz=120, amount=1.0)
+    assert 20 * np.log10(_rms(y) / _rms(ref[sr:])) == pytest.approx(0, abs=0.1)
+
+
+def test_width(tmp_path):
+    x = music_like(48000, 2.0)
+    i, o = write(tmp_path, x), tmp_path / "out.f64"
+    run(tmp_path, ["stereo", str(i), str(o), "48000", "120", "0", "1.5"])
+    from souqlab_dsp.process.stereo_fx import stereo_width
+    np.testing.assert_allclose(read(o, 2), stereo_width(x, 48000, width=1.5)[0], atol=1e-12)
+
+
+def _master(tmp_path, x, sr, profile, trim, loud):
+    i, o = write(tmp_path, x), tmp_path / "out.f64"
+    return json.loads(run(tmp_path, ["master", str(i), str(o), str(sr), str(profile), str(trim), "1", "1",
+                                     str(loud), "-1"])), read(o, 2)
+
+
+@pytest.mark.parametrize("gain", [0.3, 1.0, 2.5])
+@pytest.mark.parametrize("profile,target", [(0, -14.0), (3, -9.0), (10, -16.0)])
+def test_learn_reaches_the_target_in_three_passes(tmp_path, gain, profile, target):
+    """Playing the song three times with "Learn" brings the output within 0.5 LU of the
+    profile's target, from a quiet, normal or hot mix, and the true peak stays at the ceiling."""
+    sr = 48000
+    x = music_like(sr, 20.0, seed=3) * gain
+    trim, loud, hist = 0.0, 4.0, []
+    for _ in range(3):
+        m, y = _master(tmp_path, x, sr, profile, trim, loud)
+        r = json.loads(run(tmp_path, ["learn", str(trim), str(loud), str(m["input_lufs"]), str(m["pre_limiter_lufs"]),
+                                      str(m["output_lufs"]), str(target), *hist]))
+        hist = [str(trim), str(loud), str(m["output_lufs"])] if r["history_valid"] else []
+        trim, loud = r["trim"], r["loudness"]
+    m, y = _master(tmp_path, x, sr, profile, trim, loud)
+    assert m["output_lufs"] == pytest.approx(target, abs=0.5)
+    assert measure_loudness(y, sr).integrated_lufs == pytest.approx(m["output_lufs"], abs=0.02)
+    assert m["true_peak_dbtp"] <= -1.0 + 0.02

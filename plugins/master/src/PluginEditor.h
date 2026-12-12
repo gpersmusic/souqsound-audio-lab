@@ -12,16 +12,22 @@ public:
     void resized() override;
 
 private:
+    struct Knob {
+        juce::Slider slider;
+        juce::Label label;
+        std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
+    };
     void timerCallback() override;
+    void setupKnob(Knob&, const char* text, const char* paramId);
+    juce::Rectangle<int> meterArea() const;
 
     MasterProcessor& proc_;
     juce::ComboBox profile_;
-    juce::Slider input_, glue_, output_;
-    juce::Label inputLabel_, glueLabel_, outputLabel_;
-    juce::ToggleButton bypass_{"Bypass"};
-    juce::TextButton resetMeters_{"Reset"};
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> profileA_;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> inputA_, glueA_, outputA_;
+    std::array<Knob, 5> knobs_;
+    juce::TextButton learn_, resetMeters_;
+    juce::ToggleButton bypass_;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassA_;
-    float m_ = -INFINITY, s_ = -INFINITY, i_ = -INFINITY, tp_ = -INFINITY, gr_ = 0;
+    juce::Label status_;
+    float m_ = -INFINITY, s_ = -INFINITY, i_ = -INFINITY, tp_ = -INFINITY, comp_ = 0, lim_ = 0;
 };
