@@ -91,6 +91,8 @@ struct Knob {
     void setup(juce::Component& parent, juce::AudioProcessorValueTreeState& params, const char* text, const char* id) {
         slider.setSliderStyle(juce::Slider::RotaryVerticalDrag);
         slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 74, 18);
+        slider.setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+        slider.setColour(juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
         label.setText(tr(text), juce::dontSendNotification);
         label.setJustificationType(juce::Justification::centred);
         label.setColour(juce::Label::textColourId, kMuted);
@@ -100,6 +102,7 @@ struct Knob {
     }
     void place(juce::Rectangle<int> cell) {
         label.setBounds(cell.removeFromTop(18));
+        cell.removeFromBottom(8);
         slider.setBounds(cell);
     }
 };
