@@ -12,6 +12,8 @@ juce_add_plugin(SouqSoundMaster
     AU_MAIN_TYPE kAudioUnitType_Effect
     COPY_PLUGIN_AFTER_BUILD FALSE)
 
+target_include_directories(SouqSoundMaster PRIVATE ../common)
+
 target_sources(SouqSoundMaster PRIVATE
     src/PluginProcessor.cpp
     src/PluginEditor.cpp)

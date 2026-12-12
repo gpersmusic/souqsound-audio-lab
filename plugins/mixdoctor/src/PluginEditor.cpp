@@ -3,7 +3,7 @@
 using namespace souqui;
 
 namespace {
-const juce::Colour kAccent{0xff5fe3d3};
+const juce::Colour kAccent = kDoctorTheme.accent;
 
 juce::String title(const std::string& t) {
     if (t == "boom") return tr("Basses qui débordent");
@@ -53,7 +53,7 @@ constexpr int kRowH = 62;
 DoctorEditor::DoctorEditor(DoctorProcessor& p) : AudioProcessorEditor(&p), proc_(p) {
     setLookAndFeel(&look_);
     analyse_.setButtonText(tr("Analyser"));
-    analyse_.setColour(juce::TextButton::buttonColourId, kAccent.darker(0.6f));
+    analyse_.getProperties().set("primary", true);
     analyse_.onClick = [this] {
         if (proc_.analysing()) proc_.stopAnalysis();
         else proc_.startAnalysis();
@@ -121,8 +121,8 @@ void DoctorEditor::syncFindings() {
 }
 
 void DoctorEditor::paint(juce::Graphics& g) {
-    g.fillAll(kBg);
-    drawHeader(g, "SouqSound Mix Doctor", kAccent);
+    paintBackdrop(g, getLocalBounds(), kDoctorTheme);
+    drawHeader(g, tr("Diagnostic du mix"), "SouqSound Mix Doctor", kDoctorTheme);
 
     // metric tiles
     const auto& m = snap_.measurements;
@@ -136,7 +136,7 @@ void DoctorEditor::paint(juce::Graphics& g) {
         {"Corrélation", m.correlation ? juce::String(*m.correlation, 2) : juce::String("--"), m.correlation && *m.correlation < 0.2},
         {"Grave < 150 Hz", m.lowBandCorrelation ? juce::String(*m.lowBandCorrelation, 2) : juce::String("--"), m.lowBandCorrelation && *m.lowBandCorrelation < 0.5},
     };
-    auto row = juce::Rectangle<int>(20, 70, 900, 64);
+    auto row = juce::Rectangle<int>(20, 76, 900, 62);
     const int w = (row.getWidth() - 5 * 10) / 6;
     for (const auto& t : tiles) {
         auto r = row.removeFromLeft(w);
@@ -241,7 +241,7 @@ void DoctorEditor::paintFindings(juce::Graphics& g, juce::Rectangle<int> area) {
 }
 
 void DoctorEditor::resized() {
-    auto top = juce::Rectangle<int>(20, 16, 900, 32);
+    auto top = juce::Rectangle<int>(20, 24, 900, 36);
     analyse_.setBounds(top.removeFromRight(170));
     top.removeFromRight(16);
     correct_.setBounds(top.removeFromRight(220));

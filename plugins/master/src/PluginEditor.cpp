@@ -1,53 +1,52 @@
 #include "PluginEditor.h"
 
+using namespace souqui;
+
 namespace {
-// SouqSound site palette (emerald)
-const juce::Colour kBg{0xff0b1512}, kPanel{0xff12211c}, kEmerald{0xff10b981}, kText{0xffe6f4ef},
-    kMuted{0xff8fb3a6}, kWarn{0xfff59e0b};
-constexpr int kMeterWidth = 250;
-
-// JUCE reads a plain char* as ASCII: every UI text goes through this
-juce::String tr(const char* utf8) { return juce::String::fromUTF8(utf8); }
-
-juce::String fmt(float v, const char* unit) {
-    return std::isfinite(v) ? juce::String(v, 1) + " " + unit : juce::String("--");
+const Theme& T = kMasterTheme;
+const juce::Rectangle<int> kDial{24, 78, 330, 300};
+const juce::Rectangle<int> kMeters{370, 78, 506, 300};
 }
-} // namespace
 
 MasterEditor::MasterEditor(MasterProcessor& p) : AudioProcessorEditor(&p), proc_(p) {
+    setLookAndFeel(&look_);
     learn_.setButtonText(tr("Apprendre"));
+    learn_.getProperties().set("primary", true);
     resetMeters_.setButtonText(tr("Remettre à zéro"));
     bypass_.setButtonText(tr("A/B à volume égal"));
+    bypass_.setClickingTogglesState(true);
     for (const auto& name : p.params.getParameter("profile")->getAllValueStrings())
         profile_.addItem(name, profile_.getNumItems() + 1);
     addAndMakeVisible(profile_);
     profileA_ = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(p.params, "profile", profile_);
+    profileL_.setText(tr("PROFIL"), juce::dontSendNotification);
+    profileL_.setColour(juce::Label::textColourId, kMuted);
+    profileL_.setFont(juce::FontOptions(11.0f, juce::Font::bold).withKerningFactor(0.12f));
+    addAndMakeVisible(profileL_);
 
-    setupKnob(knobs_[0], "Entrée", "input");
-    setupKnob(knobs_[1], "Glue", "glue");
-    setupKnob(knobs_[2], "Largeur", "width");
-    setupKnob(knobs_[3], "Volume", "loudness");
-    setupKnob(knobs_[4], "Plafond", "ceiling");
+    knobs_[0].setup(*this, p.params, "Entrée", "input");
+    knobs_[1].setup(*this, p.params, "Glue", "glue");
+    knobs_[2].setup(*this, p.params, "Largeur", "width");
+    knobs_[3].setup(*this, p.params, "Volume", "loudness");
+    knobs_[4].setup(*this, p.params, "Plafond", "ceiling");
 
-    learn_.setClickingTogglesState(false);
-    learn_.setColour(juce::TextButton::buttonColourId, kEmerald.darker(0.3f));
     learn_.onClick = [this] {
         if (!proc_.learning) {
             proc_.learning = true;
             learn_.setButtonText(tr("Arrêter et appliquer"));
-            status_.setText("Lancez la lecture du morceau (ou du passage le plus fort)...", juce::dontSendNotification);
+            status_.setText(tr("Lance la lecture du morceau (ou du passage le plus fort)…"), juce::dontSendNotification);
         } else {
-            learn_.setButtonText("Apprendre");
+            learn_.setButtonText(tr("Apprendre"));
             const auto gap = proc_.finishLearn();
-            if (!gap) status_.setText(tr("Rien n'a été mesuré : lancez la lecture pendant l'apprentissage."), juce::dontSendNotification);
+            if (!gap) status_.setText(tr("Rien n'a été mesuré : lance la lecture pendant l'apprentissage."), juce::dontSendNotification);
             else if (std::abs(*gap) <= 0.5) status_.setText(tr("Cible atteinte (écart ") + juce::String(*gap, 1) + " LU).", juce::dontSendNotification);
-            else status_.setText(tr("Réglages appliqués. Écart mesuré ") + juce::String(*gap, 1) + " LU : rejouez une fois pour affiner.", juce::dontSendNotification);
+            else status_.setText(tr("Réglages appliqués. Écart mesuré ") + juce::String(*gap, 1) + tr(" LU : rejoue une fois pour affiner."), juce::dontSendNotification);
         }
     };
     addAndMakeVisible(learn_);
     status_.setColour(juce::Label::textColourId, kMuted);
     status_.setFont(juce::FontOptions(13.0f));
-    status_.setText(tr("Choisissez un profil, puis « Apprendre » et lancez la lecture."), juce::dontSendNotification);
+    status_.setText(tr("Choisis un profil, clique sur « Apprendre » et lance la lecture."), juce::dontSendNotification);
     addAndMakeVisible(status_);
 
     addAndMakeVisible(bypass_);
@@ -55,27 +54,14 @@ MasterEditor::MasterEditor(MasterProcessor& p) : AudioProcessorEditor(&p), proc_
     addAndMakeVisible(resetMeters_);
     resetMeters_.onClick = [this] { proc_.resetRequested = true; };
 
-    setSize(760, 400);
+    setSize(900, 600);
     startTimerHz(15);
 }
 
-MasterEditor::~MasterEditor() { stopTimer(); }
-
-void MasterEditor::setupKnob(Knob& k, const char* text, const char* id) {
-    k.slider.setSliderStyle(juce::Slider::RotaryVerticalDrag);
-    k.slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 70, 18);
-    k.slider.setColour(juce::Slider::rotarySliderFillColourId, kEmerald);
-    k.slider.setColour(juce::Slider::thumbColourId, kText);
-    k.slider.setColour(juce::Slider::textBoxOutlineColourId, kPanel);
-    k.label.setText(tr(text), juce::dontSendNotification);
-    k.label.setJustificationType(juce::Justification::centred);
-    k.label.setColour(juce::Label::textColourId, kMuted);
-    addAndMakeVisible(k.slider);
-    addAndMakeVisible(k.label);
-    k.attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(proc_.params, id, k.slider);
+MasterEditor::~MasterEditor() {
+    stopTimer();
+    setLookAndFeel(nullptr);
 }
-
-juce::Rectangle<int> MasterEditor::meterArea() const { return getLocalBounds().removeFromRight(kMeterWidth); }
 
 void MasterEditor::timerCallback() {
     m_ = proc_.meters.momentary;
@@ -84,64 +70,85 @@ void MasterEditor::timerCallback() {
     tp_ = proc_.meters.truePeak;
     comp_ = proc_.meters.compGr;
     lim_ = proc_.meters.limiterGr;
-    repaint(meterArea());
+    repaint(kDial);
+    repaint(kMeters);
 }
 
 void MasterEditor::paint(juce::Graphics& g) {
-    g.fillAll(kBg);
-    g.setColour(kText);
-    g.setFont(juce::FontOptions(20.0f, juce::Font::bold));
-    g.drawText("SouqSound Master", 20, 12, 300, 28, juce::Justification::left);
-    g.setColour(kEmerald);
-    g.setFont(juce::FontOptions(12.0f));
-    g.drawText("Audio Lab", 20, 36, 300, 16, juce::Justification::left);
+    paintBackdrop(g, getLocalBounds(), T);
+    drawHeader(g, tr("Mastering"), "SouqSound Master", T);
 
-    auto box = meterArea().reduced(16, 20);
-    g.setColour(kPanel);
-    g.fillRoundedRectangle(box.toFloat(), 10.0f);
+    // the card's dial: the integrated loudness of the output against the profile's target
+    fillPanel(g, kDial);
     const float target = static_cast<float>(proc_.targetLufs());
+    const auto c = kDial.toFloat().getCentre().translated(0, 6);
+    const float shown = std::isfinite(i_) ? i_ : (std::isfinite(s_) ? s_ : -INFINITY);
+    const float v = std::isfinite(shown) ? (shown + 30.0f) / 30.0f : 0.0f;  // -30 .. 0 LUFS
+    drawRing(g, c, 108.0f, v, T, 11.0f);
+    // the target as a tick on the ring
+    const float start = juce::MathConstants<float>::pi * 1.2f, end = juce::MathConstants<float>::pi * 2.8f;
+    const float ta = start + juce::jlimit(0.0f, 1.0f, (target + 30.0f) / 30.0f) * (end - start);
+    g.setColour(kText);
+    g.drawLine(c.x + 80 * std::sin(ta), c.y - 80 * std::cos(ta), c.x + 104 * std::sin(ta), c.y - 104 * std::cos(ta), 2.5f);
+    g.setColour(kText);
+    g.setFont(juce::FontOptions(40.0f, juce::Font::bold));
+    g.drawText(std::isfinite(shown) ? juce::String(shown, 1) : juce::String("--"), juce::Rectangle<float>(c.x - 80, c.y - 34, 160, 44), juce::Justification::centred);
+    g.setColour(T.accent);
+    g.setFont(juce::FontOptions(13.0f, juce::Font::bold));
+    g.drawText("LUFS", juce::Rectangle<float>(c.x - 60, c.y + 8, 120, 18), juce::Justification::centred);
+    g.setColour(kMuted);
+    g.setFont(juce::FontOptions(12.0f));
+    g.drawText(tr("Cible ") + juce::String(target, 1), juce::Rectangle<float>(c.x - 60, c.y + 28, 120, 16), juce::Justification::centred);
+
+    // meters
+    fillPanel(g, kMeters);
     const float ceiling = proc_.params.getRawParameterValue("ceiling")->load();
-    struct Row { const char* label; juce::String value; bool warn; };
+    struct Row { const char* label; juce::String value; bool warn; float bar; };
     const Row rows[] = {
-        {"Cible", juce::String(target, 1) + " LUFS", false},
-        {"Intégré", fmt(i_, "LUFS"), std::isfinite(i_) && std::abs(i_ - target) > 1.0f},
-        {"Court terme", fmt(s_, "LUFS"), false},
-        {"Momentané", fmt(m_, "LUFS"), false},
-        {"True peak", fmt(tp_, "dBTP"), tp_ > ceiling + 0.05f},
-        {"Compression", juce::String(comp_, 1) + " dB", false},
-        {"Limiteur", juce::String(lim_, 1) + " dB", lim_ > 6.0f},
+        {"Intégré", fmt(i_, "LUFS"), std::isfinite(i_) && std::abs(i_ - target) > 1.0f, std::isfinite(i_) ? (i_ + 30) / 30 : 0},
+        {"Court terme", fmt(s_, "LUFS"), false, std::isfinite(s_) ? (s_ + 30) / 30 : 0},
+        {"Momentané", fmt(m_, "LUFS"), false, std::isfinite(m_) ? (m_ + 30) / 30 : 0},
+        {"True peak", fmt(tp_, "dBTP"), tp_ > ceiling + 0.05f, std::isfinite(tp_) ? (tp_ + 12) / 12 : 0},
+        {"Compression", juce::String(comp_, 1) + " dB", false, comp_ / 12},
+        {"Limiteur", juce::String(lim_, 1) + " dB", lim_ > 6.0f, lim_ / 12},
     };
-    auto r = box.reduced(14, 10).withTrimmedBottom(36);
+    auto r = kMeters.reduced(22, 18);
     const int h = r.getHeight() / static_cast<int>(std::size(rows));
     for (const auto& row : rows) {
         auto line = r.removeFromTop(h);
+        auto text = line.removeFromTop(h - 12);
         g.setColour(kMuted);
         g.setFont(juce::FontOptions(13.0f));
-        g.drawText(tr(row.label), line.removeFromLeft(95), juce::Justification::centredLeft);
+        g.drawText(tr(row.label), text.removeFromLeft(140), juce::Justification::centredLeft);
         g.setColour(row.warn ? kWarn : kText);
-        g.setFont(juce::FontOptions(16.0f, juce::Font::bold));
-        g.drawText(row.value, line, juce::Justification::centredRight);
+        g.setFont(juce::FontOptions(18.0f, juce::Font::bold));
+        g.drawText(row.value, text, juce::Justification::centredRight);
+        auto bar = line.removeFromTop(4).toFloat();
+        g.setColour(juce::Colours::white.withAlpha(0.08f));
+        g.fillRoundedRectangle(bar, 2.0f);
+        g.setColour(row.warn ? kWarn : T.accent);
+        g.fillRoundedRectangle(bar.withWidth(bar.getWidth() * juce::jlimit(0.0f, 1.0f, row.bar)), 2.0f);
     }
+
+    // controls strip
+    fillPanel(g, {24, 394, 852, 150});
 }
 
 void MasterEditor::resized() {
-    auto area = getLocalBounds().withTrimmedRight(kMeterWidth).reduced(20);
-    area.removeFromTop(40);
-    profile_.setBounds(area.removeFromTop(28));
-    area.removeFromTop(14);
-    auto row = area.removeFromTop(140);
-    const int w = row.getWidth() / static_cast<int>(knobs_.size());
-    for (auto& k : knobs_) {
-        auto cell = row.removeFromLeft(w);
-        k.label.setBounds(cell.removeFromTop(18));
-        k.slider.setBounds(cell);
-    }
-    area.removeFromTop(14);
-    auto buttons = area.removeFromTop(32);
-    learn_.setBounds(buttons.removeFromLeft(200));
-    buttons.removeFromLeft(16);
-    bypass_.setBounds(buttons);
-    area.removeFromTop(8);
-    status_.setBounds(area.removeFromTop(40));
-    resetMeters_.setBounds(meterArea().reduced(30, 0).removeFromBottom(54).removeFromTop(28));
+    auto top = juce::Rectangle<int>(24, 22, 852, 36);
+    learn_.setBounds(top.removeFromRight(190));
+    top.removeFromRight(10);
+    bypass_.setBounds(top.removeFromRight(180));
+    top.removeFromRight(10);
+    resetMeters_.setBounds(top.removeFromRight(150));
+
+    auto strip = juce::Rectangle<int>(24, 394, 852, 150).reduced(18, 12);
+    auto left = strip.removeFromLeft(220);
+    left.removeFromTop(36);
+    profileL_.setBounds(left.removeFromTop(18));
+    profile_.setBounds(left.removeFromTop(34));
+    strip.removeFromLeft(10);
+    const int w = strip.getWidth() / static_cast<int>(knobs_.size());
+    for (auto& k : knobs_) k.place(strip.removeFromLeft(w));
+    status_.setBounds(24, 554, 852, 30);
 }
