@@ -2,7 +2,7 @@ import { createServerClient, type CookieOptions } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { AUTH_COOKIE, serverSupabaseUrl } from '@/lib/supabase/config'
 
-const PUBLIC_PATHS = ['/login']
+const PUBLIC_PATHS = ['/login', '/plugins']
 
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request })

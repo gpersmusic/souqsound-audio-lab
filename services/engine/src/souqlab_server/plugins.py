@@ -100,8 +100,8 @@ def checkout(user, product: str, member_code: str | None) -> str:
         "line_items[0][price_data][tax_behavior]": "inclusive",
         "line_items[0][price_data][product_data][name]": f"{name} · licence à vie"
                                                        + (f" (client Souqsound -{SOUQSOUND_DISCOUNT_PCT} %)" if souqsound else ""),
-        "success_url": f"{s.app_url}/plugins?purchase=success",
-        "cancel_url": f"{s.app_url}/plugins?purchase=cancelled",
+        "success_url": f"{s.app_url}/downloads?purchase=success",
+        "cancel_url": f"{s.app_url}/downloads?purchase=cancelled",
         "allow_promotion_codes": "false",
         "billing_address_collection": "required",
         "tax_id_collection[enabled]": "true",

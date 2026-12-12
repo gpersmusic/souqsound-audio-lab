@@ -180,7 +180,7 @@ export default function Home() {
             <nav aria-label={t('Home')} className="flex items-center gap-1 text-sm sm:gap-5">
               <a href="#etapes" className="hidden text-fg-muted hover:text-fg md:inline">{t('How it works')}</a>
               <a href="#offres" className="hidden text-fg-muted hover:text-fg sm:inline">{t('Plans')}</a>
-              <a href="#plugins" className="hidden text-fg-muted hover:text-fg md:inline">{t('Plugins')}</a>
+              <Link href="/plugins" className="hidden text-fg-muted hover:text-fg md:inline">{t('Plugins')}</Link>
               <a href="#questions" className="hidden text-fg-muted hover:text-fg lg:inline">{t('Questions')}</a>
               <LanguageSwitcher compact />
               {signedIn

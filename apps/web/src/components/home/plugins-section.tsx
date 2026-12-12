@@ -4,38 +4,54 @@ import { Button } from '@/components/ui/button'
 import { euros } from '@/lib/billing'
 import { useI18n } from '@/lib/i18n/client'
 import { PLUGIN_IDS, PLUGIN_INFO, publicPlugins, savePendingPlugin, type Catalog, type Product } from '@/lib/plugins'
+import Link from 'next/link'
+import { PluginArt } from '@/components/plugins/plugin-art'
 import { cn } from '@/lib/utils'
 
 /** Home page: the plugins for any DAW, included in Professional and Partner or bought for life. */
-export function PluginsSection({ souqsound, signedIn }: { souqsound: boolean; signedIn: boolean | null }) {
+export function PluginsSection({ souqsound, signedIn, page = false }: { souqsound: boolean; signedIn: boolean | null; page?: boolean }) {
   const { t, locale } = useI18n()
   const [cat, setCat] = useState<Catalog | null>(null)
   const [note, setNote] = useState<string | null>(null)
   useEffect(() => { publicPlugins().then(setCat).catch(() => setCat(null)) }, [])
 
   function buy(p: Product) {
-    if (signedIn) { window.location.assign(`/plugins?buy=${p}`); return }
+    if (signedIn) { window.location.assign(`/downloads?buy=${p}`); return }
     savePendingPlugin(p)
     setNote(t('Create your free account first: the purchase continues on the Plugins page of your studio.'))
-    document.getElementById('inscription')?.scrollIntoView({ behavior: 'smooth' })
+    const form = document.getElementById('inscription')
+    if (form) form.scrollIntoView({ behavior: 'smooth' })
+    else window.location.assign('/#inscription')
   }
   const price = (cents: number, sq: number) => euros(souqsound ? sq : cents, locale)
 
   return (
-    <section id="plugins" className="scroll-mt-20 border-t border-ink-700">
-      <div className="mx-auto max-w-[1180px] px-5 py-20">
+    <section id={page ? 'tarifs' : 'plugins'} className={cn('scroll-mt-20', !page && 'border-t border-ink-700')}>
+      <div className={cn('mx-auto max-w-[1180px] px-5', page ? 'py-16' : 'py-20')}>
+        {page ? (
+          <div className="text-center">
+            <h2 className="font-serif text-4xl leading-tight md:text-5xl">{t('Buy once, keep for life')}</h2>
+            <p className="mx-auto mt-2 max-w-2xl text-fg-muted">{t('Included in Professional and Partner while your subscription is active, or yours for life with a one-time purchase.')}</p>
+          </div>
+        ) : (
         <div className="text-center">
           <span className="inline-flex rounded-full bg-brand-deep px-3 py-1 text-xs font-semibold text-brand">{t('VST3 · AU · Windows and macOS')}</span>
           <h2 className="mt-4 font-serif text-4xl leading-tight md:text-5xl">{t('The Lab, inside your DAW')}</h2>
           <p className="mx-auto mt-2 max-w-2xl text-fg-muted">{t('Four plugins for Ableton, FL Studio, Logic, Cubase, Studio One, Reaper and more. Included in Professional and Partner while your subscription is active, or yours for life with a one-time purchase.')}</p>
+          <Link href="/plugins" className="mt-5 inline-flex rounded-full border border-white/15 px-5 py-2 text-sm font-semibold hover:bg-white/5">{t('Discover the plugins')}</Link>
         </div>
+        )}
 
         <div className="mt-10 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           {PLUGIN_IDS.map((id) => {
             const info = PLUGIN_INFO[id]
             const p = cat?.plugins.find((x) => x.id === id)
             return (
-              <div key={id} className="flex flex-col rounded-2xl border border-ink-600 bg-ink-800 p-6">
+              <div key={id} className="flex flex-col overflow-hidden rounded-2xl border border-ink-600 bg-ink-800">
+                <Link href={`/plugins#${id}`} className="relative block aspect-[4/3] overflow-hidden" tabIndex={-1} aria-hidden="true">
+                  <PluginArt id={id} className="transition-transform duration-700 hover:scale-105" />
+                </Link>
+                <div className="flex flex-1 flex-col p-6">
                 <div className="flex items-center justify-between gap-2">
                   <h3 dir="ltr" className="font-display text-lg font-semibold">{info.name.replace('SouqSound ', '')}</h3>
                   <span className={cn('rounded-full px-2 py-0.5 text-xs font-semibold', info.ready ? 'bg-brand-deep text-brand' : 'bg-ink-700 text-fg-muted')}>
@@ -51,6 +67,7 @@ export function PluginsSection({ souqsound, signedIn }: { souqsound: boolean; si
                 <Button variant="outline" className="mt-4 rounded-full" disabled={!p?.released} onClick={() => buy(id)}>
                   {!p || p.released ? t('Buy for life') : t('In the bundle at launch')}
                 </Button>
+                </div>
               </div>
             )
           })}
@@ -60,7 +77,6 @@ export function PluginsSection({ souqsound, signedIn }: { souqsound: boolean; si
           <div>
             <h3 className="font-display text-2xl font-semibold">{t('The complete bundle, for life')}</h3>
             <p className="mt-1 text-sm text-fg-muted">{t('The four plugins and their updates, on up to {n} computers. One payment, no subscription.', { n: cat?.max_activations ?? 3 })}</p>
-            <p className="mt-1 text-sm text-fg-muted">{t('Mix Doctor, Room and Vocal Styles are added to your bundle as each one is released.')}</p>
             <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
               <li className="text-brand">{t('Included in Professional and Partner')}</li>
               <li className="text-fg-muted">{t('Master SE included in Artist')}</li>

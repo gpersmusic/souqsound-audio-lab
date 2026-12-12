@@ -44,7 +44,7 @@ def test_lifetime_purchase_through_the_webhook(client_as, make_user, stripe):  #
     assert data["mode"] == "payment" and data["line_items[0][price_data][unit_amount]"] == "19900"
     assert "recurring" not in " ".join(data)
     assert data["metadata[kind]"] == "plugin_purchase" and data["metadata[product]"] == "bundle"
-    assert data["success_url"] == "https://lab.example/plugins?purchase=success"
+    assert data["success_url"] == "https://lab.example/downloads?purchase=success"
     # Souqsound clients pay 20 % less
     c.post("/v1/plugins/checkout", json={"product": "master", "member_code": "SOUQ2026"})
     assert stripe.calls[-1][2]["line_items[0][price_data][unit_amount]"] == "7920"
