@@ -33,12 +33,26 @@ and installers come with the first public beta.
 
 ## Status of SouqSound Master
 
-Done: profiles from the Lab (tone shelves and glue compressor), input/output
-gain, momentary / short-term / integrated LUFS and true peak on the output.
+Chain (shared with the test tool in `dsp/master_chain`): input trim -> DC
+removal -> 25 Hz high-pass -> mono bass / width -> glue compressor -> tone
+shelves -> loudness gain -> look-ahead true-peak limiter, with the Lab's
+profiles.
 
-Next: true-peak limiter with look-ahead (reported latency), mono bass and
-width, "learn" mode that sets the gain to hit the profile's loudness target,
-level-matched A/B, then account sign-in and licence.
+- The limiter computes the same gain as one pass of the Lab's offline limiter
+  (tested to 1e-7). The BS.1770 true peak stays at the ceiling; the stricter 8x
+  estimate can read about 0.2 dB higher, which the offline limiter removes by
+  re-running the file, something a stream cannot do. Latency: 25 samples plus
+  the 1.5 ms look-ahead, reported to the host.
+- Mono bass uses a Linkwitz-Riley crossover (same magnitude as the Lab's
+  zero-phase filter) applied to mid and side alike, so the image does not move.
+- "Learn": play the song, stop learning, and the trim and loudness gain are set
+  from what was measured (input, before and after the limiter). The output is
+  within 0.5 LU of the profile's target after two or three passes, from quiet,
+  normal or hot mixes (`test_learn_reaches_the_target_in_three_passes`).
+- Level-matched A/B, delayed by the same latency.
+
+Next: account sign-in and licence (Master SE for the Artist plan), then Room
+and Mix Doctor.
 
 ## Licences
 

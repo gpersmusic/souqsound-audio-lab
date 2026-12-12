@@ -48,7 +48,7 @@ jobs:
         shell: bash
         run: |
           curl -sSL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/latest/download/${{ matrix.pluginval }}"
-          unzip -oq pluginval.zip -d pluginval
+          if [ "$RUNNER_OS" = "Windows" ]; then 7z x -y -opluginval pluginval.zip > /dev/null; else unzip -oq pluginval.zip -d pluginval; fi
           VST3="$(find plugins/build -name 'SouqSound Master.vst3' -maxdepth 6 | head -1)"
           if [ "$RUNNER_OS" = "macOS" ]; then PV=pluginval/pluginval.app/Contents/MacOS/pluginval;
           elif [ "$RUNNER_OS" = "Windows" ]; then PV=pluginval/pluginval.exe; else PV=pluginval/pluginval; fi

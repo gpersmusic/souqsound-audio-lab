@@ -122,6 +122,14 @@ void LoudnessMeter::process(const float* const* data, int frames) {
     }
 }
 
+void LoudnessMeter::process(const double* const* data, int frames) {
+    double x[2];
+    for (int i = 0; i < frames; ++i) {
+        for (int c = 0; c < channels_; ++c) x[c] = data[c][i];
+        pushSample(x);
+    }
+}
+
 void LoudnessMeter::processInterleaved(const double* data, int frames) {
     for (int i = 0; i < frames; ++i) pushSample(data + static_cast<long long>(i) * channels_);
 }

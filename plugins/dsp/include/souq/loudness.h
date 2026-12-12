@@ -25,6 +25,7 @@ public:
     void reset();
     // channelData[c][i], `frames` samples per channel
     void process(const float* const* channelData, int frames);
+    void process(const double* const* channelData, int frames);
     void processInterleaved(const double* interleaved, int frames);
 
     std::optional<double> momentaryLufs() const;   // last 400 ms

@@ -16,6 +16,7 @@ public:
     void prepare(double sampleRate, int channels);
     void reset();
     void process(const float* const* channelData, int frames);
+    void process(const double* const* channelData, int frames);
     void processInterleaved(const double* interleaved, int frames);
     double peakLinear() const { return peak_; }  // since reset, max over channels
     double peakDbtp() const;                     // -inf for silence
