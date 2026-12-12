@@ -1,0 +1,67 @@
+name: Plugins
+on:
+  push:
+    paths: ['plugins/**', 'packages/dsp/**', '.github/workflows/plugins.yml']
+  pull_request:
+    paths: ['plugins/**', 'packages/dsp/**', '.github/workflows/plugins.yml']
+  workflow_dispatch:
+
+jobs:
+  concordance:
+    name: C++ DSP matches the Lab's Python DSP
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: sudo apt-get update && sudo apt-get install -y libsndfile1 ninja-build
+      - run: pip install -e 'packages/dsp[test]'
+      - run: cmake -S plugins -B plugins/build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build plugins/build
+      - run: SOUQ_DSP_CLI=plugins/build/souq_dsp_cli python -m pytest -q plugins/tests
+
+  build:
+    name: Build ${{ matrix.name }}
+    needs: concordance
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS (universal), os: macos-14, pluginval: pluginval_macOS.zip,
+              extra: '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' }
+          - { name: Windows, os: windows-2022, pluginval: pluginval_Windows.zip, extra: '' }
+          - { name: Linux, os: ubuntu-24.04, pluginval: pluginval_Linux.zip, extra: '' }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: >-
+          sudo apt-get update && sudo apt-get install -y ninja-build libasound2-dev libx11-dev libxrandr-dev
+          libxinerama-dev libxcursor-dev libxext-dev libfreetype-dev libfontconfig1-dev libgl-dev
+      - name: Configure
+        shell: bash
+        run: cmake -S plugins -B plugins/build -DCMAKE_BUILD_TYPE=Release -DSOUQ_PLUGINS=ON "${{ matrix.extra }}"
+      - name: Build
+        shell: bash
+        run: cmake --build plugins/build --config Release --parallel 4
+      - name: Validate with pluginval
+        shell: bash
+        run: |
+          curl -sSL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/latest/download/${{ matrix.pluginval }}"
+          unzip -oq pluginval.zip -d pluginval
+          VST3="$(find plugins/build -name 'SouqSound Master.vst3' -maxdepth 6 | head -1)"
+          if [ "$RUNNER_OS" = "macOS" ]; then PV=pluginval/pluginval.app/Contents/MacOS/pluginval;
+          elif [ "$RUNNER_OS" = "Windows" ]; then PV=pluginval/pluginval.exe; else PV=pluginval/pluginval; fi
+          chmod +x "$PV" || true
+          "$PV" --strictness-level 8 --skip-gui-tests --validate "$VST3"
+      - name: Collect
+        shell: bash
+        run: |
+          mkdir -p dist
+          ART="plugins/build/master/SouqSoundMaster_artefacts/Release"
+          cp -R "$ART/VST3/SouqSound Master.vst3" dist/
+          if [ -d "$ART/AU" ]; then cp -R "$ART/AU/SouqSound Master.component" dist/; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SouqSound-Master-${{ runner.os }}-unsigned
+          path: dist
