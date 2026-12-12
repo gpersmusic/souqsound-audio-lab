@@ -7,6 +7,7 @@ import { tk } from '@/lib/i18n/translate'
 import { createClient } from '@/lib/supabase/client'
 import type { AudioFile } from '@/lib/types'
 import { fmtDuration } from '@/lib/utils'
+import { ToolHero } from '@/components/studio/tool-hero'
 
 type Row = AudioFile & { projects: { name: string } | null }
 
@@ -27,13 +28,9 @@ export default function MasteringPage() {
   }, [])
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <div className="label">{t('Mastering Studio')}</div>
-        <h1 className="mt-1 font-display text-3xl font-semibold">{t('Master a track')}</h1>
-        <p className="mt-1 max-w-3xl text-sm text-fg-muted">
-          {t('Pick a file, start from a genre profile and adjust it: EQ, glue compression, width, mono bass, then a true-peak limiter. The gain into the limiter is searched until the master measures your loudness target, and the result is measured again (loudness, true peak, gain reduction) before you listen or download. Master the corrected render when you made one.')}
-        </p>
-      </div>
+      <ToolHero art="master" tag={t('Mastering Studio')} title={t('Master a track')}>
+        {t('Pick a file, start from a genre profile and adjust it: EQ, glue compression, width, mono bass, then a true-peak limiter. The gain into the limiter is searched until the master measures your loudness target, and the result is measured again (loudness, true peak, gain reduction) before you listen or download. Master the corrected render when you made one.')}
+      </ToolHero>
       {error && <Card className="text-sm text-red-300">{error}</Card>}
       {!rows && !error && <p className="text-fg-muted">{t('Loading…')}</p>}
       {rows && rows.length === 0 && <Card className="text-sm text-fg-muted">{t('No files yet. Upload a mix in a project first.')}</Card>}

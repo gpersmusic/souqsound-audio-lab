@@ -12,6 +12,7 @@ import { useI18n } from '@/lib/i18n/client'
 import { createClient } from '@/lib/supabase/client'
 import type { AudioFile, ChainModule } from '@/lib/types'
 import { cn, fmt } from '@/lib/utils'
+import { ToolHero } from '@/components/studio/tool-hero'
 
 type Project = { id: string; name: string }
 type Row = { label: string; unit: string; mix: number | null; ref: number | null; difference: number | null }
@@ -105,13 +106,9 @@ export default function ReferenceStudio() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <div className="label">{t('Reference Studio')}</div>
-        <h1 className="mt-1 font-display text-3xl font-semibold">{t('Compare with a reference')}</h1>
-        <p className="mt-1 max-w-3xl text-sm text-fg-muted">
-          {t('Upload a released song you like and compare your mix with it: tonal balance region by region, low end, dynamics, loudness and width. The tonal comparison is level-matched, so a louder reference does not look brighter or fuller. Every number comes from the two files’ measurements.')}
-        </p>
-      </div>
+      <ToolHero art="master" tag={t('Reference Studio')} title={t('Compare with a reference')}>
+        {t('Upload a released song you like and compare your mix with it: tonal balance region by region, low end, dynamics, loudness and width. The tonal comparison is level-matched, so a louder reference does not look brighter or fuller. Every number comes from the two files’ measurements.')}
+      </ToolHero>
       {error && <Card className="text-sm text-red-300">{error}</Card>}
       {projects && projects.length === 0 && <Card className="text-sm text-fg-muted">{t('Create a project and upload a mix first.')}</Card>}
       {projects && projects.length > 0 && (
