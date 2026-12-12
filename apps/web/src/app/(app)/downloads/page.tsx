@@ -12,6 +12,7 @@ import {
   type Access, type Catalog, type MyPlugins, type Product,
 } from '@/lib/plugins'
 import { cn } from '@/lib/utils'
+import { ToolHero } from '@/components/studio/tool-hero'
 
 const OS_LABEL = { windows: 'Windows 10 / 11', macos: 'macOS 11+ (Intel, Apple Silicon)' } as const
 
@@ -58,9 +59,9 @@ export default function PluginsPage() {
 
   return (
     <div className="flex max-w-4xl flex-col gap-5">
-      <div className="label">{t('Plugins')}</div>
-      <h1 className="mt-1 font-display text-3xl font-semibold">{t('The Lab, inside your DAW')}</h1>
-      <p className="text-sm text-fg-muted">{t('VST3 for Windows and macOS, AU for Logic and GarageBand. Sign in once in the plugin with your Audio Lab account.')}</p>
+      <ToolHero art="all" tag={t('Plugins')} title={t('The Lab, inside your DAW')}>
+        {t('VST3 for Windows and macOS, AU for Logic and GarageBand. Sign in once in the plugin with your Audio Lab account.')}
+      </ToolHero>
       {flash && <p role="status" className="text-sm text-brand">{flash}</p>}
       {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
 

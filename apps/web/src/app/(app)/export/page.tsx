@@ -8,6 +8,7 @@ import { useI18n } from '@/lib/i18n/client'
 import { createClient } from '@/lib/supabase/client'
 import type { AudioFile } from '@/lib/types'
 import { cn, fmt, fmtBytes } from '@/lib/utils'
+import { ToolHero } from '@/components/studio/tool-hero'
 
 type Source = AudioFile & { projects: { name: string } | null }
 type Exported = {
@@ -47,13 +48,9 @@ export default function ExportCenter() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <div className="label">{t('Export Center')}</div>
-        <h1 className="mt-1 font-display text-3xl font-semibold">{t('Export and download')}</h1>
-        <p className="mt-1 max-w-3xl text-sm text-fg-muted">
-          {t('WAV 24 or 16-bit (with dither), WAV 32-bit float, FLAC and MP3 320. Every export is re-opened and compared with its source (samples, length, loudness and true peak) before it is offered. Files are named “souqsoundlab - your song”.')}
-        </p>
-      </div>
+      <ToolHero art="master" tag={t('Export Center')} title={t('Export and download')}>
+        {t('WAV 24 or 16-bit (with dither), WAV 32-bit float, FLAC and MP3 320. Every export is re-opened and compared with its source (samples, length, loudness and true peak) before it is offered. Files are named “souqsoundlab - your song”.')}
+      </ToolHero>
       {error && <Card className="text-sm text-red-300">{error}</Card>}
 
       <Card>

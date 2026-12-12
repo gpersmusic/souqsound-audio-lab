@@ -5,7 +5,7 @@
 :root { color-scheme: dark; }
 body { @apply bg-ink text-fg antialiased; }
 .label { @apply text-[11px] uppercase tracking-[0.08em] text-fg-faint; }
-.card { @apply rounded-xl border border-ink-600 bg-ink-800; }
+.card { @apply rounded-2xl border border-white/[0.08] bg-ink-800/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] backdrop-blur-sm; }
 
 @keyframes ms-grow { from { transform: scaleY(0.04); } to { transform: scaleY(1); } }
 html { scroll-behavior: smooth; }

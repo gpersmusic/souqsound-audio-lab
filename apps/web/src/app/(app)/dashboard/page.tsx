@@ -3,6 +3,7 @@ import { Card, CardHeader } from '@/components/ui/card'
 import { getT } from '@/lib/i18n/server'
 import { createClient } from '@/lib/supabase/server'
 import { fmt, fmtDuration } from '@/lib/utils'
+import { ToolHero } from '@/components/studio/tool-hero'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,13 +19,8 @@ export default async function Dashboard() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <div className="label">{t('Dashboard')}</div>
-          <h1 className="mt-1 font-display text-3xl font-semibold">{t('Your projects')}</h1>
-        </div>
-        <Link href="/projects/new" className="rounded-lg bg-brand px-4 py-3 text-sm font-semibold text-ink hover:bg-[#6BE8B1]">+ {t('New project')}</Link>
-      </div>
+      <ToolHero art="all" tag={t('Dashboard')} title={t('Your projects')}
+        action={<Link href="/projects/new" className="rounded-full bg-brand px-5 py-3 text-sm font-semibold text-ink shadow-lg shadow-brand/20 hover:bg-[#6BE8B1]">+ {t('New project')}</Link>} />
 
       {error && (
         <Card className="border-red-900 text-sm text-red-300">

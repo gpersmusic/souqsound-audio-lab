@@ -11,6 +11,7 @@ import type { Job } from '@/lib/types'
 import { useI18n } from '@/lib/i18n/client'
 import { tk } from '@/lib/i18n/translate'
 import { cn, fmt } from '@/lib/utils'
+import { ToolHero } from '@/components/studio/tool-hero'
 
 type Summary = {
   id: string; name: string; created_at: string; mode: 'sweep' | 'impulse' | null; channels: string[]
@@ -72,13 +73,9 @@ export default function RoomPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <div className="label">{t('Room Calibration')}</div>
-        <h1 className="mt-1 font-display text-3xl font-semibold">{t('Measure your room')}</h1>
-        <p className="mt-1 max-w-3xl text-sm text-fg-muted">
-          {t('Record a test sweep at your listening position. The Lab finds the room’s resonances, its decay time and the dips you should fix by moving things, and builds a correction for your monitoring. The correction only changes what you hear while listening: renders, masters and exports are never touched.')}
-        </p>
-      </div>
+      <ToolHero art="room" tag={t('Room Calibration')} title={t('Measure your room')}>
+        {t('Record a test sweep at your listening position. The Lab finds the room’s resonances, its decay time and the dips you should fix by moving things, and builds a correction for your monitoring. The correction only changes what you hear while listening: renders, masters and exports are never touched.')}
+      </ToolHero>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
