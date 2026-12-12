@@ -24,7 +24,7 @@ def test_catalog_is_public(client_as, make_user):
     assert r["bundle"]["souqsound_price_cents"] == 15920
     assert r["included_in"] == {"bundle": ["professional", "partner"], "master_se": ["artist"]}
     assert r["max_activations"] == 3
-    assert [p["id"] for p in r["plugins"] if p["released"]] == ["master"]
+    assert all(p["released"] for p in r["plugins"])
 
 
 def test_free_account_has_no_plugin(client_as, make_user):
@@ -49,7 +49,12 @@ def test_lifetime_purchase_through_the_webhook(client_as, make_user, stripe):  #
     c.post("/v1/plugins/checkout", json={"product": "master", "member_code": "SOUQ2026"})
     assert stripe.calls[-1][2]["line_items[0][price_data][unit_amount]"] == "7920"
     # a plugin that is not out yet is sold only inside the bundle
-    assert c.post("/v1/plugins/checkout", json={"product": "room"}).json()["error"]["code"] == "not_released"
+    from souqlab_server import plugins as plugins_mod
+    plugins_mod.PLUGINS["room"]["released"] = False
+    try:
+        assert c.post("/v1/plugins/checkout", json={"product": "room"}).json()["error"]["code"] == "not_released"
+    finally:
+        plugins_mod.PLUGINS["room"]["released"] = True
     # returning from Checkout grants nothing; an unpaid session grants nothing
     assert c.get("/v1/plugins/me").json()["access"]["master"] is None
     sid = f"cs_{RUN}_{uuid.uuid4().hex[:6]}"

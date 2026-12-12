@@ -5,12 +5,17 @@ AAX later). Plan: see the "Plugin VST SouqSound Audio Lab" study.
 
 ```
 plugins/
-  dsp/       real-time DSP in C++17, no JUCE dependency: RBJ EQ and shelves,
-             Butterworth filters, stereo-linked compressor, BS.1770 loudness
-             meter, true-peak meter. Same designs as packages/dsp.
-  tools/     souq_dsp_cli, used by the tests to run the C++ DSP on raw files
-  tests/     concordance tests: the C++ output must match packages/dsp
-  master/    SouqSound Master (JUCE 8)
+  dsp/         real-time DSP in C++17, no JUCE dependency: RBJ EQ and shelves,
+               Butterworth filters, stereo-linked compressor, BS.1770 loudness
+               meter, true-peak meter, Mix Doctor analysis and rules, room
+               correction, vocal chain. Same designs as packages/dsp.
+  tools/       souq_dsp_cli, used by the tests to run the C++ DSP on raw files
+  tests/       concordance tests: the C++ output must match packages/dsp
+  common/      shared look of the plugins (emerald palette, knobs, French text)
+  master/      SouqSound Master (JUCE 8)
+  mixdoctor/   SouqSound Mix Doctor
+  room/        SouqSound Room
+  vocalstyles/ SouqSound Vocal Styles
 ```
 
 ## Build
@@ -51,8 +56,39 @@ profiles.
   normal or hot mixes (`test_learn_reaches_the_target_in_three_passes`).
 - Level-matched A/B, delayed by the same latency.
 
-Next: account sign-in and licence (Master SE for the Artist plan), then Room
-and Mix Doctor.
+## SouqSound Mix Doctor
+
+On the master bus: Analyse, play the song, stop. The measurements of the Lab's
+report (1/6-octave Welch spectrum, BS.1770 loudness and range, true peak, PLR,
+correlations, DC, clipping, energy below 20 Hz) are accumulated on a worker
+thread and `diagnose.py`'s rules run on them (`dsp/mix_analysis`). Findings
+and their corrections match the Lab on the test mixes
+(`test_mix_doctor_matches_lab`: band levels within 0.01 dB, same findings,
+same bells and shelves). Resonances and sibilance, which need the whole file,
+stay in the Lab. Each correction can be switched on; the chain runs in the
+Lab's order with the same filters (`test_correction_chain_matches_lab`).
+
+## SouqSound Room
+
+Opens the Equalizer APO file that Room Calibration exports and applies its
+left and right filters to the monitoring (`dsp/room_correction`, tested
+against the Lab's filters to 1e-9). Amount 0-100 %. It bypasses itself
+during an offline export (`isNonRealtime()`), unless switched off.
+
+## SouqSound Vocal Styles
+
+One plugin on the vocal track (`dsp/vocal`): pitch correction (YIN detection
+within 3 cents, two-tap delay-line shifter, notes of a key and scale including
+hijaz), high-pass, de-esser, presence and air, compressor, warmth, two
+modulated doubles, a delay locked to the host tempo and a reverb. Seven styles
+(Neon Night, Melodic Glide, Ad-lib Triplets, Wild Pitch, Gospel Bright, Late
+Night R&B, Raï Street) set the knobs and the voicing behind them; the names
+are descriptive and no artist's name or voice is used. Latency: 12.5 ms
+(the shifter's half grain), reported to the host; the dry signal of the Mix
+knob is delayed by the same amount.
+
+Next: account sign-in and licence (Master SE for the Artist plan), installers
+and signing.
 
 ## Licences
 

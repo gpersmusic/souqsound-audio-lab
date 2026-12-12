@@ -188,3 +188,197 @@ def test_learn_reaches_the_target_in_three_passes(tmp_path, gain, profile, targe
     assert m["output_lufs"] == pytest.approx(target, abs=0.5)
     assert measure_loudness(y, sr).integrated_lufs == pytest.approx(m["output_lufs"], abs=0.02)
     assert m["true_peak_dbtp"] <= -1.0 + 0.02
+
+
+# ------------------------------------------------------------- Mix Doctor
+def problem_mix(sr: int, kind: str, seconds: float = 14.0, seed: int = 3) -> np.ndarray:
+    """Pink-ish stereo noise shaped like a mix, with one problem added."""
+    from scipy import signal as sg
+
+    rng = np.random.default_rng(seed)
+    n = int(sr * seconds)
+    white = rng.standard_normal((n, 2))
+    b, a = [0.049922035, -0.095993537, 0.050612699, -0.004408786], [1, -2.494956002, 2.017265875, -0.522189400]
+    pink = sg.lfilter(b, a, white, axis=0)
+    common = sg.lfilter(b, a, rng.standard_normal(n))
+    x = 0.6 * common[:, None] + 0.4 * pink
+    x = sg.sosfilt(sg.butter(2, 30, btype="highpass", fs=sr, output="sos"), x, axis=0)
+    t = np.arange(n) / sr
+    x *= (0.8 + 0.2 * np.sin(2 * np.pi * 0.25 * t))[:, None]
+    def band(lo, hi, gain):
+        sos = sg.butter(2, [lo, hi], btype="bandpass", fs=sr, output="sos")
+        return sg.sosfilt(sos, x, axis=0) * gain
+    if kind == "boomy":
+        x = x + band(60, 100, 2.5)
+    elif kind == "muddy":
+        x = x + band(200, 400, 1.6)
+    elif kind == "harsh":
+        x = x + band(2500, 4000, 1.6)
+    elif kind == "dull":
+        x = apply_sos(x, shelf_sos("high", 7000.0, -10.0, sr))
+    elif kind == "wide_bass":
+        bass = 0.3 * np.sin(2 * np.pi * 55 * t)
+        x = x + np.stack([bass, -bass], axis=1)
+    elif kind == "rumble":
+        x = x + 0.4 * np.sin(2 * np.pi * 9 * t)[:, None]
+    elif kind == "dc":
+        x = x + 0.01
+    x = x / np.max(np.abs(x)) * 0.5
+    if kind == "clipping":
+        x = np.clip(x * 3.0, -1.0, 1.0)
+    return np.ascontiguousarray(x)
+
+
+@pytest.mark.parametrize("kind", ["clean", "boomy", "muddy", "harsh", "dull", "wide_bass", "rumble", "dc", "clipping"])
+@pytest.mark.parametrize("sr", [44100, 48000])
+def test_mix_doctor_matches_lab(tmp_path, kind, sr):
+    from souqlab_dsp.analyze import analyze
+    from souqlab_dsp.audio_io import AudioBuffer
+    from souqlab_dsp.diagnose import diagnose
+
+    x = problem_mix(sr, kind)
+    out = json.loads(run(tmp_path, ["doctor", str(write(tmp_path, x)), str(sr), "2"]))
+    report = analyze(AudioBuffer(x, sr), include_waveform=False)
+    diag = diagnose(report, x, sr)
+
+    ref_levels = report["spectrum"]["band_levels_dbfs"]
+    assert len(out["levels"]) == len(ref_levels)
+    for a, b in zip(out["levels"], ref_levels):
+        assert (a is None) == (b is None)
+        if a is not None:
+            assert abs(a - b) < 0.011
+    st = report["stereo"]
+    assert out["low_corr"] == pytest.approx(st["low_band_correlation"], abs=1e-3)
+    assert out["clips"] == report["defects"]["clipping"]["event_count"]
+    assert out["plr"] == pytest.approx(report["dynamics"]["plr_db"], abs=0.02)
+
+    # the plugin has every rule except resonances and sibilance (they need the whole file)
+    ref = [(r["issue_type"], r["severity"], r["suggested_correction"]) for r in diag["recommendations"]
+           if r["issue_type"] not in ("resonance", "sibilance")]
+    got = [(i["type"], i["severity"], i) for i in out["issues"]]
+    assert [r[0] for r in ref] == [g[0] for g in got], (ref, got)
+    assert [r[1] for r in ref] == [g[1] for g in got]
+    for (_, _, c), (_, _, i) in zip(ref, got):
+        if c and c["type"] in ("peaking_eq", "high_shelf"):
+            assert i["freq"] == c["params"]["freq_hz"]
+            assert i["gain"] == pytest.approx(c["params"]["gain_db"], abs=0.11)
+
+
+def test_correction_chain_matches_lab(tmp_path):
+    from souqlab_dsp.process.chain import render_chain
+
+    sr = 48000
+    x = problem_mix(sr, "boomy", seconds=4.0)
+    mods = [
+        {"type": "bass_mono", "params": {"freq_hz": 120.0, "amount": 1.0}},
+        {"type": "peaking_eq", "params": {"freq_hz": 80.0, "gain_db": -4.2, "q": 1.0}},
+        {"type": "high_shelf", "params": {"freq_hz": 10000.0, "gain_db": 2.0}},
+        {"type": "highpass", "params": {"freq_hz": 20.0, "order": 4}},
+        {"type": "dc_remove", "params": {}},
+    ]
+    args = [f"{m['type']}:{m['params'].get('freq_hz', 5.0)}:{m['params'].get('gain_db', 0.0)}:"
+            f"{m['params'].get('q', 0.707)}:{m['params'].get('order', 1)}" for m in mods]
+    p_out = tmp_path / "out.f64"
+    run(tmp_path, ["chain", str(write(tmp_path, x)), str(p_out), str(sr), "2", *args])
+    got = read(p_out, 2)
+    # the Lab's chain without mono bass is causal and must match exactly
+    order = ["dc_remove", "highpass", "peaking_eq", "high_shelf"]
+    lab = sorted([dict(m, bypass=False) for m in mods if m["type"] != "bass_mono"], key=lambda m: order.index(m["type"]))
+    ref, _ = render_chain(x, sr, lab)
+    run(tmp_path, ["chain", str(write(tmp_path, x, "in2.f64")), str(tmp_path / "o2.f64"), str(sr), "2", *args[1:]])
+    assert np.max(np.abs(read(tmp_path / "o2.f64", 2) - ref)) < 1e-9
+    # with mono bass, the side below 120 Hz is gone (the plugin uses a phase-matched crossover)
+    from scipy import signal as sg
+    side = (got[:, 0] - got[:, 1]) / 2
+    low = sg.sosfilt(sg.butter(4, 60, fs=sr, output="sos"), side)
+    assert np.sqrt(np.mean(low[sr:] ** 2)) < 1e-3
+
+
+# ------------------------------------------------------------------- Room
+@pytest.mark.parametrize("amount", [1.0, 0.5])
+def test_room_applies_lab_export(tmp_path, amount):
+    from souqlab_dsp import room as room_dsp
+
+    sr = 48000
+    filters = {
+        "L": [{"type": "peaking", "freq_hz": 48.5, "gain_db": -6.2, "q": 4.1}, {"type": "peaking", "freq_hz": 112.0, "gain_db": -3.4, "q": 2.5}],
+        "R": [{"type": "peaking", "freq_hz": 63.0, "gain_db": -8.0, "q": 6.0}],
+    }
+    apo = tmp_path / "room.txt"
+    apo.write_text(room_dsp.equalizer_apo(filters), encoding="utf-8")
+    x = music_like(sr, 3.0)
+    out = tmp_path / "out.f64"
+    res = subprocess.run([CLI, "room", str(apo), str(write(tmp_path, x)), str(out), str(sr), "2", str(amount)],
+                         capture_output=True, text=True, check=True)
+    assert res.stderr.split() == ["2", "1"]
+    got = read(out, 2)
+    for c, ch in enumerate("LR"):
+        ref = x[:, c]
+        for f in filters[ch]:
+            ref = apply_sos(ref, peaking_sos(f["freq_hz"], f["gain_db"] * amount, f["q"], sr))
+        assert np.max(np.abs(got[:, c] - ref)) < 1e-9
+
+
+def test_room_ignores_garbage(tmp_path):
+    apo = tmp_path / "room.txt"
+    apo.write_text("hello\nFilter 1: ON LP Fc 100 Hz\n", encoding="utf-8")
+    res = subprocess.run([CLI, "room", str(apo), str(write(tmp_path, np.zeros((10, 2)))), str(tmp_path / "o"), "48000", "2", "1"])
+    assert res.returncode == 4
+
+
+# ----------------------------------------------------------- Vocal Styles
+def voice_like(f: float, sr: int = 48000, seconds: float = 3.0) -> np.ndarray:
+    t = np.arange(int(sr * seconds)) / sr
+    return 0.3 * np.sin(2 * np.pi * f * t) + 0.15 * np.sin(4 * np.pi * f * t + 0.3) + 0.08 * np.sin(6 * np.pi * f * t + 1)
+
+
+def vocal(tmp: Path, x: np.ndarray, *, style=0, key=9, scale=0, tune=0.0, doubles=0.0, delay=0.0, space=0.0,
+          warmth=0.0, deess=0.0, mix=1.0, sr=48000):
+    out = tmp / "v.f64"
+    res = subprocess.run([CLI, "vocal", str(write(tmp, x)), str(out), str(sr), "1", str(style), str(key), str(scale),
+                          str(tune), str(doubles), str(delay), str(space), str(warmth), str(deess), str(mix)],
+                         capture_output=True, text=True, check=True)
+    return read(out, 2), int(res.stderr.strip())
+
+
+def pitch_of(tmp: Path, x: np.ndarray, sr=48000) -> float:
+    return json.loads(run(tmp, ["pitch", str(write(tmp, x, "p.f64")), str(sr)]))["hz"]
+
+
+@pytest.mark.parametrize("f", [82.4, 110.0, 196.0, 261.6, 440.0, 880.0])
+def test_pitch_detector_within_3_cents(tmp_path, f):
+    hz = pitch_of(tmp_path, voice_like(f, seconds=1.5))
+    assert abs(1200 * np.log2(hz / f)) < 3
+
+
+@pytest.mark.parametrize("f_in,key,scale,f_out", [
+    (452.0, 9, 0, 440.0),                         # chromatic: a sharp A comes down to A
+    (430.0, 9, 0, 440.0),                         # a flat A goes up to A
+    (440 * 2 ** (2.4 / 12), 9, 4, 466.16),        # A hijaz has B flat, not B
+    (440 * 2 ** (1.4 / 12), 0, 1, 493.88),        # C major has no A sharp: goes to B
+])
+def test_pitch_correction_reaches_the_note(tmp_path, f_in, key, scale, f_out):
+    y, _ = vocal(tmp_path, voice_like(f_in), key=key, scale=scale, tune=1.0)
+    hz = pitch_of(tmp_path, y[-48000:, 0])
+    assert abs(1200 * np.log2(hz / f_out)) < 8
+
+
+def test_vocal_latency_and_dry_alignment(tmp_path):
+    x = np.zeros(48000)
+    x[1000] = 1.0
+    y, lat = vocal(tmp_path, x, mix=0.0)
+    assert lat > 0
+    assert int(np.argmax(np.abs(y[:, 0]))) == 1000 + lat
+    # with tune on but nothing to correct, the wet path keeps the same timing
+    y, _ = vocal(tmp_path, x, tune=1.0)
+    assert abs(int(np.argmax(np.abs(y[:, 0]))) - (1000 + lat)) < 8
+
+
+@pytest.mark.parametrize("style", range(7))
+def test_every_style_is_stable(tmp_path, style):
+    rng = np.random.default_rng(style)
+    x = np.concatenate([voice_like(220.0, seconds=2.0), rng.standard_normal(48000) * 0.3, np.zeros(24000)])
+    y, _ = vocal(tmp_path, x, style=style, tune=0.8, doubles=0.5, delay=0.5, space=0.6, warmth=0.5, deess=0.5)
+    assert np.isfinite(y).all()
+    assert np.max(np.abs(y)) < 4.0
+    assert np.sqrt(np.mean(y[:48000] ** 2)) > 0.05

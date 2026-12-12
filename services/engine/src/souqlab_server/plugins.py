@@ -15,9 +15,9 @@ from .billing import ACTIVE_STATUSES, SOUQSOUND_DISCOUNT_PCT, BillingError, disc
 # it is released; the bundle includes the coming ones as they are released.
 PLUGINS: dict[str, dict] = {
     "master": {"name": "SouqSound Master", "price": 9900, "released": True},
-    "mix_doctor": {"name": "SouqSound Mix Doctor", "price": 5900, "released": False},
-    "room": {"name": "SouqSound Room", "price": 3900, "released": False},
-    "vocal_styles": {"name": "SouqSound Vocal Styles", "price": 9900, "released": False},
+    "mix_doctor": {"name": "SouqSound Mix Doctor", "price": 5900, "released": True},
+    "room": {"name": "SouqSound Room", "price": 3900, "released": True},
+    "vocal_styles": {"name": "SouqSound Vocal Styles", "price": 9900, "released": True},
 }
 BUNDLE = {"name": "SouqSound Bundle", "price": 19900, "plugins": list(PLUGINS)}
 PRODUCTS = ("bundle", *PLUGINS)
