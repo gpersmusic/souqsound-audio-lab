@@ -312,6 +312,10 @@ def handle_event(event: dict) -> str:
     user_id = None
     if typ in ("customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted"):
         user_id = _apply_subscription(obj)
+    elif typ in ("checkout.session.completed", "checkout.session.async_payment_succeeded") and obj.get("mode") == "payment" \
+            and (obj.get("metadata") or {}).get("kind") == "plugin_purchase":
+        from . import plugins  # lifetime plugin licence
+        user_id = plugins.apply_checkout(obj)
     elif typ == "checkout.session.completed" and obj.get("mode") == "subscription":
         uid = (obj.get("metadata") or {}).get("user_id") or obj.get("client_reference_id")
         if uid and obj.get("customer"):

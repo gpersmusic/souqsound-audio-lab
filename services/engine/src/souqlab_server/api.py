@@ -28,7 +28,7 @@ from souqlab_dsp import room as room_dsp
 from souqlab_dsp.reference import compare as compare_reference
 from souqlab_dsp.process import ChainError, chain_hash, module_catalog, normalize_chain
 
-from . import billing, db
+from . import billing, db, plugins
 from .auth import User, current_user
 from .config import get_settings
 from .jobs import enqueue
@@ -598,6 +598,34 @@ async def billing_webhook(request: Request):
     except ValueError:
         raise err(400, "bad_payload", "Invalid JSON.")
     return {"received": True, "result": result}
+
+
+# --------------------------------------------------------- plugins (VST3 / AU)
+class PluginCheckoutIn(BaseModel):
+    product: str = Field(pattern="^(bundle|master|mix_doctor|room|vocal_styles)$")
+    member_code: str | None = Field(default=None, max_length=64)  # Souqsound clients: -20 %
+
+
+@app.get("/v1/plugins")
+def plugins_catalog():
+    """Public: the plugins, their lifetime prices and the plans that include them."""
+    return plugins.catalog()
+
+
+@app.get("/v1/plugins/me")
+def plugins_me(user: User = Depends(current_user)):
+    ensure_user(user)
+    return {**plugins.entitlements(user.id),
+            "downloads": plugins.downloads(user.id, storage, get_settings().plugin_version)}
+
+
+@app.post("/v1/plugins/checkout")
+def plugins_checkout(body: PluginCheckoutIn, user: User = Depends(current_user)):
+    ensure_user(user)
+    try:
+        return {"url": plugins.checkout(user, body.product, body.member_code)}
+    except billing.BillingError as e:
+        raise err(e.status, e.code, e.message)
 
 
 # --------------------------------------------------------- room calibration
