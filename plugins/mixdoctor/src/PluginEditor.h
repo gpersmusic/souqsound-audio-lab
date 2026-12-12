@@ -21,7 +21,7 @@ private:
     juce::Rectangle<int> findingsArea() const;
 
     DoctorProcessor& proc_;
-    souqui::Look look_{juce::Colour(0xff5fe3d3)};
+    souqui::Look look_{souqui::kDoctorTheme};
     juce::TextButton analyse_;
     juce::ToggleButton correct_;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> correctA_;

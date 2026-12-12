@@ -14,10 +14,10 @@ public:
 
 private:
     void timerCallback() override;
-    juce::Rectangle<int> pitchArea() const { return {20, 150, 300, 300}; }
+    juce::Rectangle<int> pitchArea() const { return {20, 160, 300, 340}; }
 
     VocalProcessor& proc_;
-    souqui::Look look_{juce::Colour(0xffffb36b)};
+    souqui::Look look_{souqui::kVocalTheme};
     juce::OwnedArray<juce::TextButton> styles_;
     juce::ComboBox key_, scale_;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> keyA_, scaleA_;

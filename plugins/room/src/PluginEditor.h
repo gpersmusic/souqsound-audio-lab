@@ -15,10 +15,10 @@ public:
 private:
     void timerCallback() override;
     void openFile();
-    juce::Rectangle<int> curveArea() const { return {20, 132, 620, 300}; }
+    juce::Rectangle<int> curveArea() const { return {20, 140, 620, 300}; }
 
     RoomProcessor& proc_;
-    souqui::Look look_{juce::Colour(0xff7cc8f2)};
+    souqui::Look look_{souqui::kRoomTheme};
     juce::TextButton load_, clear_;
     juce::ToggleButton bypass_, offline_;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassA_, offlineA_;

@@ -3,13 +3,13 @@
 using namespace souqui;
 
 namespace {
-const juce::Colour kAccent{0xff7cc8f2}, kRight{0xffffb36b};
+const juce::Colour kAccent = kRoomTheme.accent, kRight{0xffffb36b};
 }
 
 RoomEditor::RoomEditor(RoomProcessor& p) : AudioProcessorEditor(&p), proc_(p) {
     setLookAndFeel(&look_);
     load_.setButtonText(tr("Ouvrir une correction…"));
-    load_.setColour(juce::TextButton::buttonColourId, kAccent.darker(0.7f));
+    load_.getProperties().set("primary", true);
     load_.onClick = [this] { openFile(); };
     clear_.setButtonText(tr("Retirer"));
     clear_.onClick = [this] { proc_.clearProfile(); };
@@ -62,10 +62,10 @@ void RoomEditor::timerCallback() {
 }
 
 void RoomEditor::paint(juce::Graphics& g) {
-    g.fillAll(kBg);
-    drawHeader(g, "SouqSound Room", kAccent);
+    paintBackdrop(g, getLocalBounds(), kRoomTheme);
+    drawHeader(g, tr("Correction de la pièce"), "SouqSound Room", kRoomTheme);
     // profile card
-    auto card = juce::Rectangle<int>(20, 66, 820, 54);
+    auto card = juce::Rectangle<int>(20, 76, 820, 54);
     fillPanel(g, card);
     g.setColour(kMuted);
     g.setFont(juce::FontOptions(12.0f));
@@ -125,15 +125,15 @@ void RoomEditor::paint(juce::Graphics& g) {
 }
 
 void RoomEditor::resized() {
-    auto top = juce::Rectangle<int>(20, 16, 820, 32);
+    auto top = juce::Rectangle<int>(20, 24, 820, 36);
     load_.setBounds(top.removeFromRight(210));
     top.removeFromRight(10);
     clear_.setBounds(top.removeFromRight(90));
-    auto side = juce::Rectangle<int>(656, 132, 184, 300);
+    auto side = juce::Rectangle<int>(656, 140, 184, 300);
     amount_.place(side.removeFromTop(150).reduced(10, 0));
     side.removeFromTop(20);
     bypass_.setBounds(side.removeFromTop(30));
     side.removeFromTop(6);
     offline_.setBounds(side.removeFromTop(30));
-    status_.setBounds(20, 446, 820, 50);
+    status_.setBounds(20, 452, 820, 50);
 }

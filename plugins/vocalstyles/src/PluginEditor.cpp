@@ -3,7 +3,7 @@
 using namespace souqui;
 
 namespace {
-const juce::Colour kAccent{0xffffb36b};
+const juce::Colour kAccent = kVocalTheme.accent;
 const char* kNotes[] = {"Do", "Do#", "Ré", "Mib", "Mi", "Fa", "Fa#", "Sol", "Lab", "La", "Sib", "Si"};
 juce::String noteName(double midi) {
     if (midi <= 0) return "--";
@@ -48,7 +48,7 @@ VocalEditor::VocalEditor(VocalProcessor& p) : AudioProcessorEditor(&p), proc_(p)
     const char* labels[] = {"Justesse", "Doublages", "Delay", "Espace", "Chaleur", "De-esser", "Mix", "Sortie"};
     const char* ids[] = {"tune", "doubles", "delay", "space", "warmth", "deess", "mix", "output"};
     for (size_t i = 0; i < knobs_.size(); ++i) knobs_[i].setup(*this, p.params, labels[i], ids[i]);
-    setSize(940, 560);
+    setSize(940, 580);
     startTimerHz(20);
 }
 
@@ -65,8 +65,7 @@ void VocalEditor::timerCallback() {
     if (st != style_) {
         style_ = st;
         for (int i = 0; i < styles_.size(); ++i) {
-            styles_[i]->setColour(juce::TextButton::buttonColourId, i == st ? kAccent.darker(0.55f) : kPanel2);
-            styles_[i]->setColour(juce::TextButton::textColourOffId, i == st ? kText : kMuted);
+            styles_[i]->setToggleState(i == st, juce::dontSendNotification);
         }
         repaint();
     }
@@ -75,51 +74,50 @@ void VocalEditor::timerCallback() {
 }
 
 void VocalEditor::paint(juce::Graphics& g) {
-    g.fillAll(kBg);
-    drawHeader(g, "SouqSound Vocal Styles", kAccent);
+    paintBackdrop(g, getLocalBounds(), kVocalTheme);
+    drawHeader(g, tr("Chaîne vocale"), "SouqSound Vocal Styles", kVocalTheme);
     if (style_ >= 0) {
         g.setColour(kMuted);
         g.setFont(juce::FontOptions(13.0f));
-        g.drawText(tr(kBlurbs[style_]), 20, 116, 900, 20, juce::Justification::left);
+        g.drawText(tr(kBlurbs[style_]), 24, 128, 900, 20, juce::Justification::left);
     }
 
-    // pitch panel: the note heard, the note aimed at, and how far the voice is being moved
+    fillPanel(g, {340, 160, 580, 340});
+
+    // pitch panel, drawn like the card's dial: the note aimed at in the middle,
+    // the ring shows how far the voice is being moved (centre = in tune)
     const auto area = pitchArea();
     fillPanel(g, area);
-    auto r = area.reduced(16);
+    auto r = area.reduced(18);
     g.setColour(kText);
-    g.setFont(juce::FontOptions(14.0f, juce::Font::bold));
-    g.drawText(tr("Justesse"), r.removeFromTop(22), juce::Justification::left);
+    g.setFont(juce::FontOptions(11.0f, juce::Font::bold).withKerningFactor(0.12f));
+    g.setColour(kMuted);
+    g.drawText(tr("JUSTESSE"), r.removeFromTop(18), juce::Justification::left);
     const bool voiced = hz_ > 0;
     const double midi = voiced ? souq::hzToMidi(hz_) : 0.0;
-    g.setFont(juce::FontOptions(52.0f, juce::Font::bold));
+    const auto c = juce::Point<float>(static_cast<float>(area.getCentreX()), static_cast<float>(area.getY() + 150));
+    drawRing(g, c, 105.0f, 0.5f + juce::jlimit(-100.0f, 100.0f, cents_) / 200.0f, kVocalTheme, 10.0f);
     g.setColour(voiced ? kText : kFaint);
-    g.drawText(target_ > 0 ? noteName(target_) : (voiced ? noteName(midi) : juce::String("--")), r.removeFromTop(80), juce::Justification::centred);
-    g.setFont(juce::FontOptions(13.0f));
-    g.setColour(kMuted);
-    g.drawText(voiced ? tr("Voix : ") + juce::String(hz_, 1) + " Hz" : tr("En attente d'une voix…"), r.removeFromTop(20), juce::Justification::centred);
-    r.removeFromTop(20);
-    auto meter = r.removeFromTop(40).reduced(10, 10).toFloat();
-    g.setColour(kLine);
-    g.fillRoundedRectangle(meter, 6.0f);
-    g.setColour(kMuted);
-    g.drawVerticalLine(juce::roundToInt(meter.getCentreX()), meter.getY() - 4, meter.getBottom() + 4);
-    const float c = juce::jlimit(-100.0f, 100.0f, cents_);
-    const float x = meter.getCentreX() + meter.getWidth() / 2 * c / 100.0f;
+    g.setFont(juce::FontOptions(38.0f, juce::Font::bold));
+    g.drawText(target_ > 0 ? noteName(target_) : (voiced ? noteName(midi) : juce::String("--")),
+               juce::Rectangle<float>(c.x - 70, c.y - 30, 140, 42), juce::Justification::centred);
     g.setColour(kAccent);
-    g.fillRoundedRectangle(juce::Rectangle<float>(juce::jmin(x, meter.getCentreX()), meter.getY(), std::abs(x - meter.getCentreX()) + 2, meter.getHeight()), 4.0f);
+    g.setFont(juce::FontOptions(12.0f, juce::Font::bold));
+    g.drawText(juce::String(juce::roundToInt(cents_)) + " cents", juce::Rectangle<float>(c.x - 60, c.y + 12, 120, 16), juce::Justification::centred);
     g.setColour(kMuted);
-    g.drawText(tr("Correction : ") + juce::String(juce::roundToInt(cents_)) + " cents", r.removeFromTop(22), juce::Justification::centred);
+    g.setFont(juce::FontOptions(13.0f));
+    g.drawText(voiced ? tr("Voix : ") + juce::String(hz_, 1) + " Hz" : tr("En attente d'une voix…"),
+               juce::Rectangle<int>(area.getX(), area.getBottom() - 46, area.getWidth(), 20), juce::Justification::centred);
 }
 
 void VocalEditor::resized() {
-    auto row = juce::Rectangle<int>(20, 64, 900, 40);
+    auto row = juce::Rectangle<int>(20, 76, 900, 40);
     const int w = (row.getWidth() - 6 * 8) / 7;
     for (auto* b : styles_) {
         b->setBounds(row.removeFromLeft(w));
         row.removeFromLeft(8);
     }
-    auto right = juce::Rectangle<int>(340, 150, 580, 360);
+    auto right = juce::Rectangle<int>(340, 160, 580, 340).reduced(16, 12);
     auto combos = right.removeFromTop(48);
     auto k = combos.removeFromLeft(130);
     keyL_.setBounds(k.removeFromTop(16));
@@ -130,10 +128,10 @@ void VocalEditor::resized() {
     scale_.setBounds(s.removeFromTop(28));
     right.removeFromTop(14);
     const int kw = right.getWidth() / 4;
-    auto r1 = right.removeFromTop(140), r2 = right.removeFromTop(140);
+    auto r1 = right.removeFromTop(128), r2 = right.removeFromTop(128);
     for (size_t i = 0; i < knobs_.size(); ++i) {
         auto& rowArea = i < 4 ? r1 : r2;
         knobs_[i].place(rowArea.removeFromLeft(kw).reduced(6, 0));
     }
-    tempo_.setBounds(20, 520, 900, 24);
+    tempo_.setBounds(24, 540, 900, 24);
 }
