@@ -1,3 +1,4 @@
+import { CreditsCard } from '@/components/billing/credits-card'
 import { SubscriptionCard } from '@/components/billing/subscription-card'
 import { Card, CardHeader } from '@/components/ui/card'
 import { getT } from '@/lib/i18n/server'
@@ -20,6 +21,7 @@ export default async function Settings() {
         </dl>
       </Card>
       <SubscriptionCard />
+      <CreditsCard />
     </div>
   )
 }

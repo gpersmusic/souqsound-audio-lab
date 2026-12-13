@@ -51,6 +51,14 @@ PLANS: dict[str, dict] = {
 FOR_SALE = ("artist", "professional", "partner")
 PAID = FOR_SALE + ("member", "standard", "studio")  # plans a Stripe subscription can hold
 ACTIVE_STATUSES = ("active", "trialing", "past_due")  # past_due keeps access while Stripe retries the card
+# masters without a subscription (VAT included): one credit = one master, downloadable and
+# exportable in every format
+CREDIT_PACKS: dict[str, dict] = {
+    "single": {"name": "1 master", "credits": 1, "price": 500},
+    "ep": {"name": "EP · 5 masters", "credits": 5, "price": 1500},
+    "album": {"name": "Album · 12 masters", "credits": 12, "price": 2500},
+}
+
 # free trial in days, granted once per account (never to anyone who has already held a subscription)
 TRIAL_DAYS = {"professional": 7}
 SOUQSOUND_DISCOUNT_PCT = 20  # Souqsound clients (valid member code): -20 % on every paid plan
@@ -134,11 +142,29 @@ def usage(user_id, scope: str = "month") -> dict:
     return {"since": since.isoformat(), "scope": scope, "processing": proc, "exports": exp}
 
 
-def check(user_id, action: str, export_format: str | None = None) -> None:
+def credits_balance(user_id) -> int:
+    """Credits bought minus masters paid with a credit (a failed master gives its credit back)."""
+    bought = db.one("select coalesce(sum(credits), 0) as n from audiolab.credit_purchases where user_id = %s",
+                    (user_id,))["n"]
+    spent = db.one("select count(*) as n from audiolab.processing_jobs where owner_id = %s and kind = 'master' "
+                   "and params->>'credit' = '1' and status <> 'failed'", (user_id,))["n"]
+    return max(0, int(bought) - int(spent))
+
+
+def credit_master(user_id, f: dict | None) -> bool:
+    """True when `f` is a master made with a credit: it downloads and exports like a paid one."""
+    if not f or f.get("role") != "master" or not f.get("chain_id"):
+        return False
+    return bool(db.one("select 1 from audiolab.processing_jobs where owner_id = %s and kind = 'master' "
+                       "and params->>'credit' = '1' and params->>'chain_id' = %s limit 1", (user_id, str(f["chain_id"]))))
+
+
+def check(user_id, action: str, export_format: str | None = None, f: dict | None = None) -> str | None:
     """Raises BillingError(402) when the user's plan does not allow `action`.
+    Returns 'credit' when a master is allowed only by spending a master credit.
     Does nothing while billing is not enforced (BILLING_ENFORCED unset)."""
     if not get_settings().billing_enforced:
-        return
+        return None
     plan = PLANS.get(user_plan(user_id)["plan"], PLANS["free"])
     scope = plan.get("scope", "month")
     period = "in total" if scope == "total" else "a month"
@@ -147,10 +173,14 @@ def check(user_id, action: str, export_format: str | None = None) -> None:
             raise BillingError(402, "plan_corrections", "Rendering corrections after mastering needs the "
                                                         "Professional or Partner plan.")
         if plan["processing"] is not None and usage(user_id, scope)["processing"] >= plan["processing"]:
+            if action == "process" and credits_balance(user_id) > 0:
+                return "credit"
             raise BillingError(402, "limit_reached",
                                f"Your plan includes {plan['processing']} master or correction {period} and it is used. "
                                "Choose a subscription to continue.")
     elif action == "export":
+        if credit_master(user_id, f):
+            return None
         if plan["export_formats"] is not None and export_format not in plan["export_formats"]:
             allowed = ", ".join(f.replace("_", " ").upper() for f in plan["export_formats"])
             raise BillingError(402, "plan_format", f"This format needs a higher plan. Your plan exports {allowed}.")
@@ -158,7 +188,7 @@ def check(user_id, action: str, export_format: str | None = None) -> None:
             raise BillingError(402, "limit_reached",
                                f"Your plan includes {plan['exports']} exports {period} and they are used.")
     elif action == "download_processed":
-        if not plan["download_processed"]:
+        if not plan["download_processed"] and not credit_master(user_id, f):
             raise BillingError(402, "plan_download", "Downloading masters and renders needs a subscription. "
                                                      "On the Discovery plan, export them as MP3.")
 
@@ -251,6 +281,60 @@ def checkout(user, plan: str, interval: str, member_code: str | None) -> str:
     return _stripe("POST", "/checkout/sessions", data)["url"]
 
 
+def public_credit_packs() -> list[dict]:
+    return [{"id": k, "credits": v["credits"], "price_cents": v["price"]} for k, v in CREDIT_PACKS.items()]
+
+
+def credits_checkout(user, pack: str) -> str:
+    """Stripe Checkout (payment mode) for a pack of master credits."""
+    if not configured():
+        raise BillingError(503, "billing_unavailable", "Le paiement en ligne n’est pas encore ouvert.")
+    if pack not in CREDIT_PACKS:
+        raise BillingError(422, "invalid_pack", "Unknown pack.")
+    if user_plan(user.id)["plan"] == "owner":
+        raise BillingError(409, "owner_account", "Ce compte propriétaire a déjà tous les droits, sans abonnement.")
+    s = get_settings()
+    p = CREDIT_PACKS[pack]
+    meta = {"kind": "credit_purchase", "user_id": str(user.id), "pack": pack}
+    data = {
+        "mode": "payment",
+        "customer": _customer(user),
+        "client_reference_id": str(user.id),
+        "line_items[0][quantity]": "1",
+        "line_items[0][price_data][currency]": "eur",
+        "line_items[0][price_data][unit_amount]": str(p["price"]),
+        "line_items[0][price_data][tax_behavior]": "inclusive",
+        "line_items[0][price_data][product_data][name]": f"Souqsound Audio Lab · {p['name']}",
+        "success_url": f"{s.app_url}/settings?credits=success",
+        "cancel_url": f"{s.app_url}/settings?credits=cancelled",
+        "allow_promotion_codes": "true",
+        "billing_address_collection": "required",
+        "tax_id_collection[enabled]": "true",
+        "customer_update[address]": "auto",
+        "customer_update[name]": "auto",
+        "invoice_creation[enabled]": "true",
+    }
+    if s.vat_france:
+        data["line_items[0][dynamic_tax_rates][0]"] = _vat_fr_rate()
+    for k, v in meta.items():
+        data[f"metadata[{k}]"] = v
+        data[f"payment_intent_data[metadata][{k}]"] = v
+    return _stripe("POST", "/checkout/sessions", data)["url"]
+
+
+def apply_credit_checkout(session: dict) -> str | None:
+    """checkout.session.completed for a credit pack: adds the credits once it is paid."""
+    meta = session.get("metadata") or {}
+    uid = meta.get("user_id") or session.get("client_reference_id")
+    pack = meta.get("pack")
+    if not uid or pack not in CREDIT_PACKS or session.get("payment_status") != "paid":
+        return None
+    db.execute("""insert into audiolab.credit_purchases (user_id, pack, credits, stripe_session_id, amount_cents)
+                  values (%s, %s, %s, %s, %s) on conflict (stripe_session_id) do nothing""",
+               (uid, pack, CREDIT_PACKS[pack]["credits"], session.get("id"), session.get("amount_total")))
+    return str(uid)
+
+
 def trial_available(user_id) -> bool:
     """A trial is for accounts that have never held a subscription (trial or paid)."""
     row = db.one("select trial_used, plan_status from audiolab.users where id = %s", (user_id,))
@@ -337,6 +421,9 @@ def handle_event(event: dict) -> str:
             and (obj.get("metadata") or {}).get("kind") == "plugin_purchase":
         from . import plugins  # lifetime plugin licence
         user_id = plugins.apply_checkout(obj)
+    elif typ in ("checkout.session.completed", "checkout.session.async_payment_succeeded") and obj.get("mode") == "payment" \
+            and (obj.get("metadata") or {}).get("kind") == "credit_purchase":
+        user_id = apply_credit_checkout(obj)
     elif typ == "checkout.session.completed" and obj.get("mode") == "subscription":
         uid = (obj.get("metadata") or {}).get("user_id") or obj.get("client_reference_id")
         if uid and obj.get("customer"):
