@@ -176,4 +176,50 @@ private:
     double outGain_ = 1.0;
 };
 
+// ------------------------------------------------------------------ learn
+// Listens to a vocal take and describes it: key and scale (pitch-class profile matched
+// against major, minor, harmonic minor and hijaz templates), range, how sung or rapped it
+// is (note lengths), how far it drifts from the notes, brightness and sibilance. From that
+// it ranks the styles and proposes settings. Real-time safe after prepare().
+struct VocalProfile {
+    bool valid = false;
+    double voicedSeconds = 0.0;
+    int key = 9;
+    Scale scale = Scale::minor;
+    double keyConfidence = 0.0;    // 0..1
+    double lowMidi = 0.0, highMidi = 0.0;  // 5th and 95th percentiles
+    double sustainSeconds = 0.0;   // mean length of a held note
+    double driftCents = 0.0;       // mean distance to the nearest semitone
+    double brightness = 0.0;       // 0 dark .. 1 bright
+    double sibilance = 0.0;        // 0 .. 1
+    std::array<double, 7> styleMatch{};  // 0..1, same order as kVocalStyles
+    std::array<int, 3> best{{0, 1, 2}};
+    // settings proposed for a style, from what was heard
+    VocalSettings settingsFor(int style) const;
+};
+
+class VocalAnalyzer {
+public:
+    static constexpr double kTargetSeconds = 8.0;  // voiced seconds needed for a full analysis
+    void prepare(double sampleRate);
+    void reset();
+    void push(const double* mono, int frames);
+    double voicedSeconds() const { return voicedHops_ * hopSeconds_; }
+    double progress() const { return std::min(1.0, voicedSeconds() / kTargetSeconds); }
+    VocalProfile result() const;
+
+private:
+    void notePitch(double hz, double clarity);
+    double sampleRate_ = 48000.0, hopSeconds_ = 64.0 / 12000.0;
+    PitchDetector detector_;
+    std::array<double, 12> chroma_{};
+    std::vector<float> midis_;  // reserved in prepare()
+    size_t nMidis_ = 0;
+    long long voicedHops_ = 0, segments_ = 0;
+    double segNote_ = -100.0, driftSum_ = 0.0;
+    Cascade midBand_, highBand_;
+    double midE_ = 0.0, highE_ = 0.0, envHigh_ = 0.0, envMid_ = 0.0, envCoef_ = 0.0;
+    long long sibSamples_ = 0, loudSamples_ = 0;
+};
+
 } // namespace souq

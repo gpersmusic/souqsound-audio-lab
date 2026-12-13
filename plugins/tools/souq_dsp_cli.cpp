@@ -8,6 +8,7 @@
 //     (output is aligned: the latency is removed, zeros are fed after the end)
 //   souq_dsp_cli doctor <in> <sr> <ch>                    -> Mix Doctor measurements + diagnosis (JSON)
 //   souq_dsp_cli room <apo.txt> <in> <out> <sr> <ch> <amount>  -> applies a Room correction file
+//   souq_dsp_cli voicelearn <in> <sr>                     -> what Vocal Styles' Learn hears (mono file)
 //   souq_dsp_cli pitch <in> <sr>                          -> median detected pitch (mono file)
 //   souq_dsp_cli vocal <in> <out> <sr> <ch> <style> <key> <scale> <tune> <doubles> <delay> <space> <warmth> <deess> <mix>
 //     (stereo output; latency on stderr)
@@ -274,6 +275,21 @@ int main(int argc, char** argv) {
             for (int i = 0; i < frames; ++i) for (int c = 0; c < ch; ++c) x[static_cast<size_t>(i) * ch + c] = buf[c][i];
             writeRaw(argv[4], x);
             std::cerr << prof.left.size() << " " << prof.right.size() << std::endl;
+            return 0;
+        }
+        if (cmd == "voicelearn") {
+            auto x = readRaw(argv[2]);
+            VocalAnalyzer a;
+            a.prepare(std::atof(argv[3]));
+            a.push(x.data(), static_cast<int>(x.size()));
+            const auto p = a.result();
+            std::cout << "{\"valid\":" << (p.valid ? "true" : "false") << ",\"key\":" << p.key
+                      << ",\"scale\":" << static_cast<int>(p.scale) << ",\"confidence\":" << num(p.keyConfidence)
+                      << ",\"low\":" << num(p.lowMidi) << ",\"high\":" << num(p.highMidi)
+                      << ",\"sustain\":" << num(p.sustainSeconds) << ",\"drift\":" << num(p.driftCents)
+                      << ",\"brightness\":" << num(p.brightness) << ",\"sibilance\":" << num(p.sibilance)
+                      << ",\"seconds\":" << num(p.voicedSeconds) << ",\"best\":[" << p.best[0] << "," << p.best[1] << "," << p.best[2] << "]}"
+                      << std::endl;
             return 0;
         }
         if (cmd == "pitch") {
