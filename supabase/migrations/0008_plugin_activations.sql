@@ -16,6 +16,7 @@ create table audiolab.plugin_auth_codes (
   expires_at timestamptz not null
 );
 alter table audiolab.plugin_auth_codes enable row level security;
+revoke all on audiolab.plugin_auth_codes from anon, authenticated;
 grant all on audiolab.plugin_auth_codes to service_role;
 
 create table audiolab.plugin_activations (
@@ -32,6 +33,7 @@ create index plugin_activations_user_idx on audiolab.plugin_activations (user_id
 alter table audiolab.plugin_activations enable row level security;
 create policy plugin_activations_select_own on audiolab.plugin_activations
   for select to authenticated using (user_id = (select auth.uid()));
+revoke all on audiolab.plugin_activations from anon, authenticated;
 grant select on audiolab.plugin_activations to authenticated;
 grant all on audiolab.plugin_activations to service_role;
 
