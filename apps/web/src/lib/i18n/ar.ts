@@ -841,7 +841,7 @@ export const ar: Record<string, string> = {
   "Pads and textures": "خلفيات وملمس صوتي",
   "Atmospheres and textures made from grains of sound, to lay a mood under a voice or a beat.": "أجواء وملمس صوتي من حبيبات الصوت، لوضع مزاج تحت صوت أو إيقاع.",
   "Granular textures that keep moving": "ملمس حُبيبي في حركة دائمة",
-  "One Mood knob from calm to wide": "زر واحد للمزاج، من الهادئ إلى الواسع",
+  "One Mood knob from dark to bright": "زر واحد للمزاج، من القاتم إلى المضيء",
   "Built-in shimmer and reverb": "شيمر وصدى مدمجان",
   "Instruments": "آلات",
 }

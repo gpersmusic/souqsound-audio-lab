@@ -62,10 +62,10 @@ export const PLUGIN_INFO: Record<PluginId, {
     tagline: tk('Synthesiser'),
     blurb: tk('A versatile synthesiser with four macros and presets for each style: leads, basses, plucks and chords.'),
     features: [tk('Two oscillators, a sub and noise'), tk('Four macros that move several settings at once'), tk('Presets for trap, raï, Arabic pop and afro'), tk('Maqam tuning with quarter tones')] },
-  pads: { name: 'SouqSound Pads', short: 'Pads', category: 'instrument', ready: false,
+  pads: { name: 'SouqSound Pads', short: 'Pads', category: 'instrument', ready: true,
     tagline: tk('Pads and textures'),
     blurb: tk('Atmospheres and textures made from grains of sound, to lay a mood under a voice or a beat.'),
-    features: [tk('Granular textures that keep moving'), tk('One Mood knob from calm to wide'), tk('Built-in shimmer and reverb'), tk('Maqam tuning with quarter tones')] },
+    features: [tk('Granular textures that keep moving'), tk('One Mood knob from dark to bright'), tk('Built-in shimmer and reverb'), tk('Maqam tuning with quarter tones')] },
 }
 export const CATEGORY_LABEL: Record<PluginCategory, string> = {
   mastering: tk('Mastering'), mix: tk('Mix'), monitoring: tk('Monitoring'), vocal: tk('Vocals'), instrument: tk('Instruments'),

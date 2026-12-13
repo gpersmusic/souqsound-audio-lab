@@ -24,7 +24,7 @@ PLUGINS: dict[str, dict] = {
     "strings": {"name": "SouqSound Strings", "price": 5900, "released": True},
     "chop": {"name": "SouqSound Chop", "price": 3900, "released": True},
     "synth": {"name": "SouqSound Synth", "price": 5900, "released": True},
-    "pads": {"name": "SouqSound Pads", "price": 3900, "released": False},
+    "pads": {"name": "SouqSound Pads", "price": 3900, "released": True},
 }
 BUNDLE = {"name": "SouqSound Bundle", "price": 19900, "plugins": list(PLUGINS)}
 PRODUCTS = ("bundle", *PLUGINS)

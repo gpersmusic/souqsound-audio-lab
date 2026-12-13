@@ -24,6 +24,9 @@
 //     (overrides: shape1 shape2 semis2 mix2 detune unison sub noise cutoff resonance filterEnv
 //      attack decay sustain release glide mono maqam tonic colour motion space energy volume)
 //   souq_dsp_cli synthseq <out> <sr> <preset> <total_s> <start:note:len,...>
+//   souq_dsp_cli pads <out> <sr> <preset> <notes,comma> <held_s> <total_s> [name=value ...]
+//     (overrides: texture mood motion density size spray shimmer reverb attack release maqam tonic volume)
+//   souq_dsp_cli padsseq <out> <sr> <preset> <total_s> <start:note:len,...>
 //   souq_dsp_cli beats <out> <sr> <preset> <bpm> <seconds> [<groove> <swing> <humanize>]
 //     (the preset's groove playing from bar 1; stereo; JSON with the step count fired)
 //   souq_dsp_cli beatseq <out> <sr> <preset> <seconds> <time:note:velocity,...> [<maqam> <tonic> <tune> <decay>]
@@ -55,6 +58,7 @@
 #include "souq/strings.h"
 #include "souq/synth_engine.h"
 #include "souq/maqam.h"
+#include "souq/pads.h"
 #include <algorithm>
 #include <sstream>
 #include "souq/stereo.h"
@@ -454,6 +458,69 @@ int main(int argc, char** argv) {
             }
             std::sort(ev.begin(), ev.end(), [](const Ev& p, const Ev& q) { return p.at < q.at || (p.at == q.at && !p.on && q.on); });
             SynthEngine e;
+            e.prepare(sr);
+            e.set(sp);
+            std::vector<float> l(static_cast<size_t>(total), 0.0f), r(static_cast<size_t>(total), 0.0f);
+            int pos = 0;
+            size_t k = 0;
+            while (pos < total) {
+                while (k < ev.size() && ev[k].at <= pos) {
+                    if (ev[k].on) e.noteOn(ev[k].note, 0.8); else e.noteOff(ev[k].note);
+                    ++k;
+                }
+                int end = total;
+                if (k < ev.size()) end = std::min(end, std::max(pos + 1, ev[k].at));
+                const int len = std::min(256, end - pos);
+                e.render(l.data() + pos, r.data() + pos, len);
+                pos += len;
+            }
+            std::vector<double> y(static_cast<size_t>(total) * 2);
+            for (size_t i = 0; i < static_cast<size_t>(total); ++i) { y[2 * i] = l[i]; y[2 * i + 1] = r[i]; }
+            writeRaw(argv[2], y);
+            std::cout << "{\"active\":" << e.activeVoices() << "}\n";
+            return 0;
+        }
+        if (cmd == "pads" || cmd == "padsseq") {
+            const double sr = std::atof(argv[3]);
+            PadsParams sp = kPadsPresets[static_cast<size_t>(std::clamp(std::atoi(argv[4]), 0, static_cast<int>(kPadsPresets.size()) - 1))].p;
+            const bool seq = cmd == "padsseq";
+            struct Ev { int at; int note; bool on; };
+            std::vector<Ev> ev;
+            int total = 0;
+            if (seq) {
+                total = static_cast<int>(std::atof(argv[5]) * sr);
+                std::stringstream ss(argv[6]);
+                for (std::string t; std::getline(ss, t, ',');) {
+                    double a = 0, len = 0;
+                    int note = 0;
+                    if (std::sscanf(t.c_str(), "%lf:%d:%lf", &a, &note, &len) == 3) {
+                        ev.push_back({static_cast<int>(a * sr), note, true});
+                        ev.push_back({static_cast<int>((a + len) * sr), note, false});
+                    }
+                }
+            } else {
+                const int held = static_cast<int>(std::atof(argv[6]) * sr);
+                total = static_cast<int>(std::atof(argv[7]) * sr);
+                std::stringstream ss(argv[5]);
+                for (std::string t; std::getline(ss, t, ',');) {
+                    ev.push_back({0, std::atoi(t.c_str()), true});
+                    ev.push_back({held, std::atoi(t.c_str()), false});
+                }
+                for (int a = 8; a < argc; ++a) {
+                    const std::string kv = argv[a];
+                    const auto eq = kv.find('=');
+                    if (eq == std::string::npos) continue;
+                    const std::string k = kv.substr(0, eq);
+                    const double x = std::atof(kv.c_str() + eq + 1);
+                    if (k == "texture") sp.texture = static_cast<PadsTexture>(static_cast<int>(x)); else if (k == "mood") sp.mood = x;
+                    else if (k == "motion") sp.motion = x; else if (k == "density") sp.density = x; else if (k == "size") sp.size = x;
+                    else if (k == "spray") sp.spray = x; else if (k == "shimmer") sp.shimmer = x; else if (k == "reverb") sp.reverb = x;
+                    else if (k == "attack") sp.attack = x; else if (k == "release") sp.release = x; else if (k == "volume") sp.volumeDb = x;
+                    else if (k == "maqam") sp.maqam = static_cast<Maqam>(static_cast<int>(x)); else if (k == "tonic") sp.tonic = static_cast<int>(x);
+                }
+            }
+            std::sort(ev.begin(), ev.end(), [](const Ev& p, const Ev& q) { return p.at < q.at || (p.at == q.at && !p.on && q.on); });
+            PadsEngine e;
             e.prepare(sr);
             e.set(sp);
             std::vector<float> l(static_cast<size_t>(total), 0.0f), r(static_cast<size_t>(total), 0.0f);

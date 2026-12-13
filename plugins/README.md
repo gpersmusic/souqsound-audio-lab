@@ -21,6 +21,7 @@ plugins/
   strings/     SouqSound Strings (instrument)
   chop/        SouqSound Chop (instrument)
   synth/       SouqSound Synth (instrument)
+  pads/        SouqSound Pads (instrument)
 ```
 
 ## Build
@@ -145,6 +146,17 @@ mono with legato glide. Sixteen presets grouped by style (trap, raï, Arabic
 pop, afro, bass). Tests check tuning of every shape on quarter tones, the sub,
 the unison's stereo, the colour macro, mono glide and every preset's level and
 release.
+
+**SouqSound Pads** (`dsp/pads`): granular textures. Five sources are
+synthesised when the plugin starts (voice with vowel formants, string ensemble,
+glass, breath over a soft tone, a dark drone with its sub); each note plays
+clouds of Hann grains from its source, resampled to the note (maqam-tuned),
+with drift, spray and stereo spread. Mood goes from dark (filter, some grains
+an octave below) to bright (sparkles an octave above). The reverb is a 4-line
+FDN; shimmer sends its tail, an octave up and band-limited, back into it (each
+trip climbs into the low-pass, so the tail always dies). Tests check tuning,
+levels and release of every preset, mood, reverb and shimmer tails, and that a
+full shimmer on a big chord stays bounded and ends.
 
 ## Sign-in and licences
 
