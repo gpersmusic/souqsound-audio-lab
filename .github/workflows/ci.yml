@@ -36,3 +36,14 @@ jobs:
       - run: npm run type-check
       - run: node scripts/i18n-check.mjs
       - run: npm run build
+  audit:
+    # known security flaws in the dependencies (critical ones fail the build)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install pip-audit -e 'packages/dsp' -e 'services/engine'
+      - run: pip-audit --skip-editable
+      - run: npm audit --omit=dev --audit-level=critical
+        working-directory: apps/web

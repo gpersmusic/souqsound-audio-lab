@@ -34,6 +34,20 @@ for tool in git python3 openssl; do
   command -v "$tool" >/dev/null 2>&1 || { apt-get update -y && apt-get install -y git python3 openssl; break; }
 done
 
+# Security updates install by themselves every night, and fail2ban blocks addresses
+# that keep failing to log in over SSH (10 minutes after 5 failures).
+if ! dpkg -s unattended-upgrades fail2ban >/dev/null 2>&1; then
+  say "Turning on automatic security updates and SSH brute-force protection"
+  apt-get update -y
+  DEBIAN_FRONTEND=noninteractive apt-get install -y unattended-upgrades fail2ban python3-systemd
+fi
+printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' > /etc/apt/apt.conf.d/20auto-upgrades
+if [ ! -f /etc/fail2ban/jail.d/souqsound-sshd.local ]; then
+  printf '[sshd]\nenabled = true\nbackend = systemd\nmaxretry = 5\nfindtime = 10m\nbantime = 10m\n' > /etc/fail2ban/jail.d/souqsound-sshd.local
+  systemctl enable --now fail2ban >/dev/null 2>&1 || true
+  systemctl restart fail2ban >/dev/null 2>&1 || true
+fi
+
 # Small plans (KVM 1: 4 GB RAM) need swap so the web build does not run out of memory.
 if [ "$(swapon --show --noheadings | wc -l)" -eq 0 ]; then
   say "Adding 2 GB of swap"
