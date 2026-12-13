@@ -18,6 +18,7 @@ plugins/
   vocalstyles/ SouqSound Vocal Styles
   keys/        SouqSound Keys (instrument)
   beats/       SouqSound Beats (instrument)
+  strings/     SouqSound Strings (instrument)
 ```
 
 ## Build
@@ -112,6 +113,14 @@ plays the maqam's notes (MIDI 24 to 35) and glides from a sounding note to the
 next. Notes: 36 kick, 37 808, 38 snare, 39 clap, 42 hat, 46 open hat, 47 doum,
 48 tak, 50 bendir, 51 riq. Tests check each pad's level and tail, the 808's
 tuning and glide, groove timing and swing.
+
+**SouqSound Strings** (`dsp/strings`): plucked strings by physical modelling
+(extended Karplus-Strong: a shaped pluck into a delay line with a damping
+filter, Hermite fractional delay so every note is in tune, a few body
+resonances). Oud (double courses, warm bowl), qanun (triple courses, long
+ring), saz (metallic, octave string) and nylon guitar. Tremolo re-plucks a held
+note with alternating strokes. Tests check the tuning of every model on
+quarter tones to 5 cents, levels and release, tremolo rate and brightness.
 
 ## Sign-in and licences
 

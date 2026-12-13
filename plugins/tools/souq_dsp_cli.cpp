@@ -15,6 +15,8 @@
 //   souq_dsp_cli keys <out> <sr> <model> <maqam> <tonic> <notes,comma> <held_s> <total_s> [<tone> <vibrato>]
 //     (stereo; JSON with the voices still sounding at the end)
 //   souq_dsp_cli keysseq <out> <sr> <preset> <total_s> <start:note:len,...>  -> a phrase with a preset (stereo)
+//   souq_dsp_cli strings <out> <sr> <model> <maqam> <tonic> <notes,comma> <held_s> <total_s> [<tone> <tremolo>]
+//   souq_dsp_cli stringsseq <out> <sr> <preset> <total_s> <start:note:len,...>
 //   souq_dsp_cli beats <out> <sr> <preset> <bpm> <seconds> [<groove> <swing> <humanize>]
 //     (the preset's groove playing from bar 1; stereo; JSON with the step count fired)
 //   souq_dsp_cli beatseq <out> <sr> <preset> <seconds> <time:note:velocity,...> [<maqam> <tonic> <tune> <decay>]
@@ -42,6 +44,7 @@
 #include "souq/vocal.h"
 #include "souq/beats.h"
 #include "souq/keys.h"
+#include "souq/strings.h"
 #include "souq/maqam.h"
 #include <algorithm>
 #include <sstream>
@@ -175,6 +178,77 @@ int main(int argc, char** argv) {
             }
             std::sort(ev.begin(), ev.end(), [](const Ev& x, const Ev& y) { return x.at < y.at || (x.at == y.at && !x.on && y.on); });
             KeysEngine e;
+            e.prepare(sr);
+            e.set(pr.p);
+            std::vector<float> l(static_cast<size_t>(total), 0.0f), r(static_cast<size_t>(total), 0.0f);
+            int pos = 0;
+            size_t k = 0;
+            while (pos < total) {
+                while (k < ev.size() && ev[k].at <= pos) {
+                    if (ev[k].on) e.noteOn(ev[k].note, 0.8); else e.noteOff(ev[k].note);
+                    ++k;
+                }
+                int end = total;
+                if (k < ev.size()) end = std::min(end, std::max(pos + 1, ev[k].at));
+                const int len = std::min(256, end - pos);
+                e.render(l.data() + pos, r.data() + pos, len);
+                pos += len;
+            }
+            std::vector<double> y(static_cast<size_t>(total) * 2);
+            for (size_t i = 0; i < static_cast<size_t>(total); ++i) { y[2 * i] = l[i]; y[2 * i + 1] = r[i]; }
+            writeRaw(argv[2], y);
+            return 0;
+        }
+        if (cmd == "strings") {
+            const double sr = std::atof(argv[3]);
+            StringsParams kp;
+            kp.model = static_cast<StringsModel>(std::atoi(argv[4]));
+            kp.maqam = static_cast<Maqam>(std::atoi(argv[5]));
+            kp.tonic = std::atoi(argv[6]);
+            kp.vibrato = 0.0;
+            kp.drive = 0.0;
+            if (argc > 10) kp.tone = std::atof(argv[10]);
+            if (argc > 11) kp.tremolo = std::atof(argv[11]);
+            StringsEngine e;
+            e.prepare(sr);
+            e.set(kp);
+            std::vector<int> notes;
+            std::stringstream ss(argv[7]);
+            for (std::string t; std::getline(ss, t, ',');) notes.push_back(std::atoi(t.c_str()));
+            const int held = static_cast<int>(std::atof(argv[8]) * sr), total = static_cast<int>(std::atof(argv[9]) * sr);
+            std::vector<float> l(static_cast<size_t>(total), 0.0f), r(static_cast<size_t>(total), 0.0f);
+            for (int n : notes) e.noteOn(n, 0.8);
+            int pos = 0;
+            while (pos < total) {
+                if (pos == held) for (int n : notes) e.noteOff(n);
+                const int end = pos < held ? std::min(held, total) : total;
+                const int len = std::min(256, end - pos);
+                e.render(l.data() + pos, r.data() + pos, len);
+                pos += len;
+            }
+            std::vector<double> y(static_cast<size_t>(total) * 2);
+            for (size_t i = 0; i < static_cast<size_t>(total); ++i) { y[2 * i] = l[i]; y[2 * i + 1] = r[i]; }
+            writeRaw(argv[2], y);
+            std::cout << "{\"active\":" << e.activeVoices() << "}\n";
+            return 0;
+        }
+        if (cmd == "stringsseq") {
+            const double sr = std::atof(argv[3]);
+            const auto& pr = kStringsPresets[static_cast<size_t>(std::clamp(std::atoi(argv[4]), 0, static_cast<int>(kStringsPresets.size()) - 1))];
+            const int total = static_cast<int>(std::atof(argv[5]) * sr);
+            struct Ev { int at; int note; bool on; };
+            std::vector<Ev> ev;
+            std::stringstream ss(argv[6]);
+            for (std::string t; std::getline(ss, t, ',');) {
+                double a = 0, len = 0;
+                int note = 0;
+                if (std::sscanf(t.c_str(), "%lf:%d:%lf", &a, &note, &len) == 3) {
+                    ev.push_back({static_cast<int>(a * sr), note, true});
+                    ev.push_back({static_cast<int>((a + len) * sr), note, false});
+                }
+            }
+            std::sort(ev.begin(), ev.end(), [](const Ev& x, const Ev& y) { return x.at < y.at || (x.at == y.at && !x.on && y.on); });
+            StringsEngine e;
             e.prepare(sr);
             e.set(pr.p);
             std::vector<float> l(static_cast<size_t>(total), 0.0f), r(static_cast<size_t>(total), 0.0f);

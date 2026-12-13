@@ -200,3 +200,63 @@ def test_swing_delays_the_off_sixteenths(tmp_path):
         return s[f > 5000].sum()
     early = (step + 200, step + step // 3 - 200)
     assert highs(swung, *early) < 0.6 * highs(straight, *early)
+
+
+# --- SouqSound Strings -------------------------------------------------------------
+OUD, QANUN, SAZ, GUITAR = 0, 1, 2, 3
+
+
+def strings(tmp: Path, model, maqam, tonic, notes, held=1.0, total=1.6, tone=0.5, tremolo=0.0):
+    out = tmp / "strings.f64"
+    j = json.loads(cli("strings", out, SR, model, maqam, tonic, ",".join(map(str, notes)), held, total, tone, tremolo))
+    return np.fromfile(out, dtype="<f8").reshape(-1, 2), j
+
+
+@pytest.mark.parametrize("model", [OUD, QANUN, SAZ, GUITAR])
+@pytest.mark.parametrize("maqam,tonic,note,offset", [(EQUAL, 0, 57, 0), (EQUAL, 0, 76, 0), (RAST, 0, 64, -50), (BAYATI, 2, 64, -50), (SIKAH, 4, 64, -50)])
+def test_strings_play_in_tune(tmp_path, model, maqam, tonic, note, offset):
+    """Each plucked string rings at the key's pitch, a quarter tone lower on the maqam's half-flat keys."""
+    y, _ = strings(tmp_path, model, maqam, tonic, [note])
+    assert abs(cents(f0(y), midi_hz(note + offset / 100))) < 5
+
+
+@pytest.mark.parametrize("model", [OUD, QANUN, SAZ, GUITAR])
+def test_strings_are_clean_and_notes_end(tmp_path, model):
+    y, j = strings(tmp_path, model, RAST, 0, [48, 55, 60, 64, 67, 72], held=1.0, total=3.5, tone=1.0)
+    assert np.isfinite(y).all()
+    assert 0.05 < np.abs(y).max() < 1.0
+    assert np.abs(y[-SR // 4:]).max() < 1e-3
+    assert j["active"] == 0
+
+
+@pytest.mark.parametrize("model", [OUD, QANUN])
+def test_tremolo_strikes_the_held_note_again(tmp_path, model):
+    """Tremolo keeps a held note alive with fast strokes at 6..18 per second."""
+    still, _ = strings(tmp_path, model, EQUAL, 0, [62], held=1.5, total=1.5, tremolo=0.0)
+    trem, _ = strings(tmp_path, model, EQUAL, 0, [62], held=1.5, total=1.5, tremolo=0.5)  # 12 strokes/s
+
+    def rms(x):
+        return np.sqrt((x[int(1.0 * SR):int(1.5 * SR)] ** 2).mean())
+    assert rms(trem) > 2 * rms(still)
+    env = np.abs(trem[int(0.3 * SR):int(1.5 * SR)].mean(axis=1))
+    env = np.convolve(env, np.ones(240) / 240, mode="same")[::48]  # 1 kHz envelope
+    spec = np.abs(np.fft.rfft(env - env.mean()))
+    f = np.fft.rfftfreq(len(env), 1 / 1000)
+    band = (f > 3) & (f < 30)
+    assert abs(f[band][np.argmax(spec[band])] - 12.0) < 1.5
+
+
+def test_strings_brightness_adds_highs(tmp_path):
+    def highs(tone):
+        y, _ = strings(tmp_path, OUD, EQUAL, 0, [57], tone=tone)
+        s = np.abs(np.fft.rfft(y[: SR // 2, 0])) ** 2
+        f = np.fft.rfftfreq(SR // 2, 1 / SR)
+        return s[f > 2000].sum() / s.sum()
+    assert highs(1.0) > 1.5 * highs(0.1)
+
+
+def test_qanun_rings_longer_than_the_guitar(tmp_path):
+    def tail(model):
+        y, _ = strings(tmp_path, model, EQUAL, 0, [57], held=3.0, total=3.0)
+        return np.sqrt((y[int(2.5 * SR):] ** 2).mean()) / np.sqrt((y[: SR // 2] ** 2).mean())
+    assert tail(QANUN) > tail(GUITAR)

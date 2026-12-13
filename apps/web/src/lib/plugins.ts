@@ -50,7 +50,7 @@ export const PLUGIN_INFO: Record<PluginId, {
     tagline: tk('808 and percussion'),
     blurb: tk('Deep 808 bass and oriental percussion (darbuka, bendir, riq, claps) with grooves ready to play: maqsum, baladi, chaabi 6/8, raï, trap.'),
     features: [tk('Tuned 808 with glide and drive'), tk('Darbuka, bendir, riq and claps, synthesised'), tk('Grooves ready to play, locked to your tempo'), tk('Each sound tuned and shaped on its own')] },
-  strings: { name: 'SouqSound Strings', short: 'Strings', category: 'instrument', ready: false,
+  strings: { name: 'SouqSound Strings', short: 'Strings', category: 'instrument', ready: true,
     tagline: tk('Plucked strings'),
     blurb: tk('Oud, qanun, saz and guitar by physical modelling: plucked strings and a wooden body, in quarter tones.'),
     features: [tk('Oud, qanun, saz and nylon guitar'), tk('Physical modelling: every note is played, not replayed'), tk('Maqam tuning with quarter tones'), tk('Tremolo picking for the qanun and the oud')] },
