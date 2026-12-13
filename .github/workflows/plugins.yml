@@ -80,7 +80,7 @@ jobs:
             if [ -d "$ART/AU" ]; then cp -R "$ART"/AU/*.component dist/; fi
           done
           ls dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: SouqSound-Plugins-${{ runner.os }}-unsigned
           path: dist
@@ -137,7 +137,7 @@ jobs:
           description: SouqSound Plugins
           description-url: https://souqsoundlab.com
       - if: runner.os != 'Linux'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: site-package-${{ runner.os }}
           path: pkg
