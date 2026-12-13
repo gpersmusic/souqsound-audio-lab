@@ -5,8 +5,8 @@ import { ToolHero } from '@/components/studio/tool-hero'
 // per-user content behind sign-in: never prerender at build time
 export const dynamic = 'force-dynamic'
 
-export default function CorrectionPage() {
-  const t = getT()
+export default async function CorrectionPage() {
+  const t = await getT()
   return (
     <div className="flex flex-col gap-5">
       <ToolHero art="mix_doctor" tag={t('AI Correction')} title={t('Correct a mix')}>

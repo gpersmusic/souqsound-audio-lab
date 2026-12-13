@@ -28,16 +28,16 @@ const arabic = localFont({
   variable: '--font-arabic',
 })
 
-export function generateMetadata(): Metadata {
-  const t = getT()
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT()
   return {
     title: 'Souqsound Audio Lab',
     description: t('Analysis, corrections and mastering for your tracks, in the browser.'),
   }
 }
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
-  const locale = getLocale()
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const locale = await getLocale()
   return (
     <html lang={locale} dir={dirOf(locale)}
       className={`dark ${inter.variable} ${grotesk.variable} ${mono.variable} ${serif.variable} ${arabic.variable}`}>

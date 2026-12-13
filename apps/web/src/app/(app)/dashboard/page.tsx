@@ -8,8 +8,8 @@ import { ToolHero } from '@/components/studio/tool-hero'
 export const dynamic = 'force-dynamic'
 
 export default async function Dashboard() {
-  const t = getT()
-  const supabase = createClient()
+  const t = await getT()
+  const supabase = await createClient()
   const [{ data: projects, error }, { data: reports }] = await Promise.all([
     supabase.from('projects').select('id, name, genre, created_at, audio_files(count)').eq('status', 'active').order('created_at', { ascending: false }).limit(50),
     supabase.from('analysis_reports')
