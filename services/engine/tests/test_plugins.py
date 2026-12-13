@@ -86,6 +86,7 @@ def _subscribe(c, user, stripe, plan, status="active"):  # noqa: F811
     sub = {"id": f"sub_{uuid.uuid4().hex[:8]}", "customer": cus, "status": status,
            "metadata": {"user_id": str(user.id), "plan": plan, "interval": "month"},
            "items": {"data": [{"current_period_end": int(time.time()) + 30 * 86400}]}}
+    stripe.subs[sub["id"]] = sub  # the webhook reads the subscription again from Stripe
     send(c, {"id": f"evt_s_{uuid.uuid4().hex}", "type": "customer.subscription.updated", "data": {"object": sub}})
     return sub
 

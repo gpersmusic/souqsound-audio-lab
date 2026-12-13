@@ -249,8 +249,11 @@ def poll(device_code: str) -> dict:
         if row["expires_at"].timestamp() < time.time():
             return {"status": "expired"}
         return {"status": "pending", "interval": POLL_INTERVAL}
+    # the licence is handed out once: two polls at the same moment cannot both get it
+    if not db.one("update audiolab.plugin_auth_codes set status = 'consumed' where id = %s and status = 'approved' "
+                  "returning id", (row["id"],)):
+        raise LicenseError(404, "code_not_found", "Code inconnu.")
     token = licence_for(row["user_id"], _email(row["user_id"]), row["machine_id"])
-    db.execute("update audiolab.plugin_auth_codes set status = 'consumed' where id = %s", (row["id"],))
     return {"status": "approved", "license": token}
 
 
@@ -283,6 +286,15 @@ def machines(user_id) -> list[dict]:
              "last_seen_at": r["last_seen_at"].isoformat()} for r in rows]
 
 
+MAX_REMOVALS_PER_MONTH = 3  # removing then adding computers in a loop would beat MAX_ACTIVATIONS
+
+
 def remove_machine(user_id, activation_id) -> None:
+    n = db.one("""select count(*) as n from audiolab.plugin_activations
+                  where user_id = %s and revoked_at > now() - interval '30 days'""", (user_id,))["n"]
+    if n >= MAX_REMOVALS_PER_MONTH:
+        raise LicenseError(429, "too_many_removals",
+                           f"Tu as déjà retiré {MAX_REMOVALS_PER_MONTH} ordinateurs ces 30 derniers jours. "
+                           "Écris-nous si tu as besoin d’en retirer un autre.")
     db.execute("""update audiolab.plugin_activations set revoked_at = now()
                   where id = %s and user_id = %s and revoked_at is null""", (activation_id, user_id))

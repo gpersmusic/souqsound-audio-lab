@@ -29,6 +29,7 @@ from souqlab_dsp.reference import compare as compare_reference
 from souqlab_dsp.process import ChainError, chain_hash, module_catalog, normalize_chain
 
 from . import billing, db, plugin_license, plugins
+from .ratelimit import client_ip, hit, limit_ip, limit_user
 from .auth import User, current_user
 from .config import get_settings
 from .jobs import enqueue
@@ -48,6 +49,26 @@ app.add_middleware(
     expose_headers=["Content-Range", "Accept-Ranges", "Content-Length", "Content-Disposition"],
 )
 
+# Every address gets at most this many API calls a minute (the pages poll job status
+# every second or two, so this leaves plenty of room for normal use).
+GLOBAL_PER_IP_PER_MINUTE = 900
+MAX_ACTIVE_JOBS = 6  # queued or running jobs per account; protects the single worker
+
+
+@app.middleware("http")
+async def global_rate_limit(request: Request, call_next):
+    if request.url.path.startswith("/v1/") and request.url.path != "/v1/health":
+        try:
+            hit("ip", client_ip(request), GLOBAL_PER_IP_PER_MINUTE)
+        except HTTPException as exc:
+            return JSONResponse(status_code=exc.status_code, content={"error": exc.detail}, headers=exc.headers)
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    if request.url.path.startswith("/v1/") and response.headers.get("content-type", "").startswith("application/json"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
 
 def err(status: int, code: str, message: str, details: dict | None = None):
     return HTTPException(status_code=status, detail={"code": code, "message": message, "details": details or {}})
@@ -56,7 +77,7 @@ def err(status: int, code: str, message: str, details: dict | None = None):
 @app.exception_handler(HTTPException)
 async def http_error(_req: Request, exc: HTTPException):
     d = exc.detail if isinstance(exc.detail, dict) else {"code": "error", "message": str(exc.detail)}
-    return JSONResponse(status_code=exc.status_code, content={"error": d})
+    return JSONResponse(status_code=exc.status_code, content={"error": d}, headers=getattr(exc, "headers", None))
 
 
 @app.exception_handler(RequestValidationError)
@@ -94,11 +115,9 @@ def job_out(row: dict) -> dict:
 # ------------------------------------------------------------------ health
 @app.get("/v1/health")
 def health():
-    import subprocess
-
-    ff = subprocess.run(["ffmpeg", "-version"], capture_output=True, text=True).stdout.split("\n")[0]
+    # public: says only whether the service is up (no versions, they help attackers)
     db.one("select 1 as ok")
-    return {"status": "ok", "dsp_version": souqlab_dsp.DSP_VERSION, "ffmpeg": ff, "storage": settings.storage_backend}
+    return {"status": "ok"}
 
 
 # ---------------------------------------------------------------- projects
@@ -107,7 +126,7 @@ class ProjectIn(BaseModel):
     genre: str | None = Field(default=None, max_length=80)
 
 
-@app.post("/v1/projects", status_code=201)
+@app.post("/v1/projects", status_code=201, dependencies=[Depends(limit_user("projects", 30))])
 def create_project(body: ProjectIn, user: User = Depends(current_user)):
     ensure_user(user)
     row = db.one(
@@ -124,7 +143,7 @@ class UploadIn(BaseModel):
     role: str = Field(default="original", pattern="^(original|reference)$")
 
 
-@app.post("/v1/projects/{project_id}/uploads", status_code=201)
+@app.post("/v1/projects/{project_id}/uploads", status_code=201, dependencies=[Depends(limit_user("uploads", 30))])
 def create_upload(project_id: uuid.UUID, body: UploadIn, user: User = Depends(current_user)):
     ensure_user(user)
     owned_project(user, project_id)
@@ -195,6 +214,10 @@ def complete_upload(file_id: uuid.UUID, user: User = Depends(current_user)):
 
 
 def _new_job(user: User, file_id, kind: str = "analysis", params: dict | None = None) -> dict:
+    active = db.one("select count(*) as n from audiolab.processing_jobs where owner_id = %s "
+                    "and status in ('queued', 'running') and created_at > now() - interval '2 hours'", (user.id,))["n"]
+    if active >= MAX_ACTIVE_JOBS:
+        raise err(429, "too_many_jobs", "Plusieurs traitements sont déjà en cours. Attends qu’ils se terminent.")
     job = db.one(
         "insert into audiolab.processing_jobs (owner_id, audio_file_id, kind, params) values (%s, %s, %s, %s) returning *",
         (user.id, file_id, kind, db.Jsonb(params or {})),
@@ -569,7 +592,7 @@ def billing_me(user: User = Depends(current_user)):
             "payments_open": billing.configured()}
 
 
-@app.post("/v1/billing/checkout")
+@app.post("/v1/billing/checkout", dependencies=[Depends(limit_user("checkout", 10))])
 def billing_checkout(body: CheckoutIn, user: User = Depends(current_user)):
     ensure_user(user)
     try:
@@ -578,7 +601,7 @@ def billing_checkout(body: CheckoutIn, user: User = Depends(current_user)):
         raise err(e.status, e.code, e.message)
 
 
-@app.post("/v1/billing/portal")
+@app.post("/v1/billing/portal", dependencies=[Depends(limit_user("checkout", 10))])
 def billing_portal(user: User = Depends(current_user)):
     try:
         return {"url": billing.portal(user)}
@@ -619,7 +642,7 @@ def plugins_me(user: User = Depends(current_user)):
             "downloads": plugins.downloads(user.id, storage, get_settings().plugin_version)}
 
 
-@app.post("/v1/plugins/checkout")
+@app.post("/v1/plugins/checkout", dependencies=[Depends(limit_user("checkout", 10))])
 def plugins_checkout(body: PluginCheckoutIn, user: User = Depends(current_user)):
     ensure_user(user)
     try:
@@ -657,19 +680,19 @@ def _licensing(fn, *args):
         raise err(e.status, e.code, e.message, e.details)
 
 
-@app.post("/v1/plugin-auth/start")
+@app.post("/v1/plugin-auth/start", dependencies=[Depends(limit_ip("plugin_start", 10))])
 def plugin_auth_start(body: PluginAuthStartIn):
     """Called by a plugin: a code to approve on the site."""
     return _licensing(plugin_license.start, body.machine_id, body.machine_name, body.plugin, get_settings().app_url)
 
 
-@app.post("/v1/plugin-auth/poll")
+@app.post("/v1/plugin-auth/poll", dependencies=[Depends(limit_ip("plugin_poll", 60))])
 def plugin_auth_poll(body: PluginAuthPollIn):
     """Called by a plugin until the user has approved its code: then returns the licence once."""
     return _licensing(plugin_license.poll, body.device_code)
 
 
-@app.post("/v1/plugin-auth/refresh")
+@app.post("/v1/plugin-auth/refresh", dependencies=[Depends(limit_ip("plugin_licence", 30))])
 def plugin_auth_refresh(body: PluginLicenseIn):
     """Called by a plugin with its licence: a fresh one, unless the computer was removed."""
     return _licensing(plugin_license.refresh, body.license)
@@ -682,13 +705,13 @@ def plugin_auth_public_key():
     return {"n": k["n"], "e": k["e"]}
 
 
-@app.get("/v1/plugin-auth/codes/{user_code}")
+@app.get("/v1/plugin-auth/codes/{user_code}", dependencies=[Depends(limit_user("plugin_code", 20))])
 def plugin_auth_code(user_code: str, user: User = Depends(current_user)):
     ensure_user(user)
     return _licensing(plugin_license.describe, user.id, user_code)
 
 
-@app.post("/v1/plugin-auth/approve")
+@app.post("/v1/plugin-auth/approve", dependencies=[Depends(limit_user("plugin_code", 20))])
 def plugin_auth_approve(body: PluginAuthApproveIn, user: User = Depends(current_user)):
     ensure_user(user)
     return _licensing(plugin_license.approve, user.id, body.user_code)
@@ -700,9 +723,9 @@ def plugin_machines(user: User = Depends(current_user)):
     return {"machines": plugin_license.machines(user.id), "max_activations": plugins.MAX_ACTIVATIONS}
 
 
-@app.delete("/v1/plugin-auth/machines/{activation_id}")
+@app.delete("/v1/plugin-auth/machines/{activation_id}", dependencies=[Depends(limit_user("machines", 10))])
 def plugin_machine_remove(activation_id: uuid.UUID, user: User = Depends(current_user)):
-    plugin_license.remove_machine(user.id, activation_id)
+    _licensing(plugin_license.remove_machine, user.id, activation_id)
     return {"machines": plugin_license.machines(user.id), "max_activations": plugins.MAX_ACTIVATIONS}
 
 
@@ -740,7 +763,7 @@ class RoomUploadIn(BaseModel):
     size_bytes: int = Field(gt=0)
 
 
-@app.post("/v1/room/uploads", status_code=201)
+@app.post("/v1/room/uploads", status_code=201, dependencies=[Depends(limit_user("uploads", 30))])
 def room_upload(body: RoomUploadIn, user: User = Depends(current_user)):
     ensure_user(user)
     name = _upload_name(body.filename, body.size_bytes)
@@ -791,7 +814,7 @@ def room_profile_apo(profile_id: uuid.UUID, user: User = Depends(current_user)):
         "Content-Disposition": f'attachment; filename="souqsoundlab - {safe} - Equalizer APO.txt"'})
 
 
-@app.post("/v1/plugin-room/correction")
+@app.post("/v1/plugin-room/correction", dependencies=[Depends(limit_ip("plugin_licence", 30))])
 def plugin_room_correction(body: PluginLicenseIn):
     """Called by SouqSound Room with its licence: the account's latest room correction,
     as Equalizer APO text, so the plugin loads it in one click."""
@@ -864,5 +887,7 @@ if isinstance(storage, LocalStorage):
         if not p.is_file():
             raise err(404, "not_found", "Not found")
         if dl:
-            return FileResponse(p, filename=PurePosixPath(dl).name[:255], content_disposition_type="attachment")
-        return FileResponse(p)
+            name = re.sub(r'[\x00-\x1f\x7f"\\/]', "", PurePosixPath(dl).name)[:255] or "download"
+            return FileResponse(p, filename=name, content_disposition_type="attachment")
+        # stored files are only ever served as audio, data or a download, never as a page
+        return FileResponse(p, headers={"Content-Security-Policy": "default-src 'none'; sandbox"})

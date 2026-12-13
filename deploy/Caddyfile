@@ -3,6 +3,24 @@
 {$DOMAIN} {
 	encode zstd gzip
 
+	# Security headers for every response (pages, API, files).
+	header {
+		# HTTPS only, for a year (the browser never tries plain HTTP again)
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		# no guessing of file types (an uploaded file is never run as a page)
+		X-Content-Type-Options "nosniff"
+		# the site cannot be shown inside another site's frame (clickjacking)
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), geolocation=(), payment=(), usb=(), microphone=(self)"
+		Cross-Origin-Opener-Policy "same-origin"
+		# what a page may load: only this site, plus Supabase for sign-in
+		?Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob: data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		# do not announce the server software
+		-Server
+		-X-Powered-By
+	}
+
 	handle /v1/* {
 		request_body {
 			max_size 1100MB
@@ -15,7 +33,16 @@
 		}
 	}
 
+	# The image optimizer of the web framework is not used by the site and has had
+	# serious flaws: it is closed.
+	handle /_next/image* {
+		respond 404
+	}
+
 	handle {
+		request_body {
+			max_size 2MB
+		}
 		reverse_proxy web:3000
 	}
 }
