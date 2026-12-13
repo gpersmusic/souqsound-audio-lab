@@ -1,9 +1,9 @@
 name: Plugins
 on:
   push:
-    paths: ['plugins/**', 'packages/dsp/**', '.github/workflows/plugins.yml']
+    paths: ['plugins/**', 'packages/dsp/**', 'deploy/plugin-release.pub.pem', '.github/workflows/plugins.yml']
   pull_request:
-    paths: ['plugins/**', 'packages/dsp/**', '.github/workflows/plugins.yml']
+    paths: ['plugins/**', 'packages/dsp/**', 'deploy/plugin-release.pub.pem', '.github/workflows/plugins.yml']
   workflow_dispatch:
 
 jobs:
@@ -73,3 +73,55 @@ jobs:
         with:
           name: SouqSound-Plugins-${{ runner.os }}-unsigned
           path: dist
+      - name: Package for the site
+        if: runner.os != 'Linux'
+        shell: bash
+        run: |
+          mkdir -p pkg && cp plugins/packaging/README-${{ runner.os }}.txt dist/LISEZ-MOI.txt
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            ditto -c -k --sequesterRsrc dist "pkg/SouqSound-Plugins-macOS.zip"
+          else
+            (cd dist && 7z a -tzip -r "../pkg/SouqSound-Plugins-Windows.zip" . > /dev/null)
+          fi
+          ls -la pkg
+      - if: runner.os != 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-package-${{ runner.os }}
+          path: pkg
+
+  publish:
+    # Each build of main is published for the site, encrypted: the release on GitHub is
+    # public, but only the server (deploy-hostinger.sh, with PLUGIN_RELEASE_KEY) can open
+    # it, and the Downloads page hands the files only to accounts that have the plugins.
+    name: Publish for the site (encrypted)
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: site-package-*, merge-multiple: true, path: pkg }
+      - name: Encrypt and release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          set -euo pipefail
+          if [ ! -f deploy/plugin-release.pub.pem ]; then echo "No server key in deploy/plugin-release.pub.pem yet: nothing published."; exit 0; fi
+          V="$(grep -oP 'project\(SouqSoundPlugins VERSION \K[0-9.]+' plugins/CMakeLists.txt).${{ github.run_number }}"
+          mkdir -p out
+          # X25519: a one-off key per release, agreed with the server's public key
+          openssl genpkey -algorithm X25519 -out eph.pem
+          openssl pkey -in eph.pem -pubout -out out/release.pub.pem
+          openssl pkeyutl -derive -inkey eph.pem -peerkey deploy/plugin-release.pub.pem -out shared.bin
+          KEY="$(sha256sum shared.bin | cut -d' ' -f1)"
+          for OS in Windows macOS; do
+            openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass "pass:$KEY" \
+              -in "pkg/SouqSound-Plugins-$OS.zip" -out "out/SouqSound-Plugins-$V-$OS.zip.enc"
+          done
+          rm -f eph.pem shared.bin
+          (cd out && sha256sum * > SHA256SUMS)
+          gh release create "plugins-v$V" out/* --target "$GITHUB_SHA" --prerelease \
+            --title "Plugins $V (encrypted, for the server)" \
+            --notes "Encrypted package for the SouqSound Audio Lab server. Download the plugins from the Downloads page of the site."
+

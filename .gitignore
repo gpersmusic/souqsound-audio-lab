@@ -9,3 +9,4 @@ __pycache__/
 *.pyc
 *.tsbuildinfo
 dump.rdb
+.plugin-release-key.pem

@@ -109,6 +109,9 @@ done
 docker compose -f docker-compose.prod.yml exec -T api python -c \
   "import urllib.request;print(urllib.request.urlopen('http://localhost:8000/v1/health').read().decode())"
 
+say "Plugins for the Downloads page"
+bash scripts/fetch-plugins.sh || echo "Plugins not updated (see above); the site itself is up."
+
 docker image prune -f >/dev/null || true
 
 say "Done. Open https://$DOMAIN"
