@@ -88,7 +88,7 @@ export default function PluginsPage() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <h2 className="font-display text-2xl font-semibold">{t('Choose by use')}</h2>
           <div className="flex flex-wrap gap-2" role="group" aria-label={t('Choose by use')}>
-            {(['all', 'mastering', 'mix', 'monitoring', 'vocal'] as const).map((c) => (
+            {(['all', 'mastering', 'mix', 'monitoring', 'vocal', 'instrument'] as const).map((c) => (
               <button key={c} type="button" onClick={() => setFilter(c)} aria-pressed={filter === c}
                 className={cn('rounded-full border px-4 py-1.5 text-sm transition-colors',
                   filter === c ? 'border-brand bg-brand text-ink font-semibold' : 'border-white/15 text-fg-muted hover:bg-white/5 hover:text-fg')}>
@@ -98,7 +98,7 @@ export default function PluginsPage() {
           </div>
         </div>
 
-        <div className="mt-6 grid grid-cols-2 gap-4 md:grid-cols-4">
+        <div className="mt-6 grid grid-cols-2 gap-4 md:grid-cols-5">
           {PLUGIN_IDS.map((id) => {
             const info = PLUGIN_INFO[id]
             const dim = filter !== 'all' && info.category !== filter

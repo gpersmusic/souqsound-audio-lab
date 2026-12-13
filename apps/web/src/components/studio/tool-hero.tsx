@@ -1,6 +1,6 @@
 'use client'
 import { PluginArt, PLUGIN_THEME } from '@/components/plugins/plugin-art'
-import { PLUGIN_IDS, type PluginId } from '@/lib/plugins'
+import { EFFECT_IDS, type PluginId } from '@/lib/plugins'
 import { cn } from '@/lib/utils'
 
 /**
@@ -19,7 +19,7 @@ export function ToolHero({ art, tag, title, children, action }: {
         style={{ background: `radial-gradient(ellipse 55% 90% at 78% 50%, ${th.glow}55, transparent 70%)` }} />
       {art === 'all' ? (
         <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 end-0 -z-10 hidden w-[46%] sm:block">
-          {PLUGIN_IDS.map((id, i) => (
+          {EFFECT_IDS.map((id, i) => (
             <div key={id} className="absolute top-1/2 h-[150px] w-[112px] overflow-hidden rounded-2xl border border-white/15 shadow-xl shadow-black/50"
               style={{ insetInlineEnd: `${8 + i * 17}%`, transform: `translateY(-50%) rotate(${(i - 1.5) * 6}deg)`, zIndex: 4 - i }}>
               <PluginArt id={id} />

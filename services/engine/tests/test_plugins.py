@@ -15,21 +15,36 @@ def _purchase_event(user, product, session_id, paid=True):
                                              "souqsound_client": "0"}}}}
 
 
+ALL = ["master", "mix_doctor", "room", "vocal_styles", "keys", "beats", "strings", "chop", "synth", "pads"]
+
+
+def _none(**k):
+    return {p: k.get(p) for p in ALL}
+
+
 def test_catalog_is_public(client_as, make_user):
     r = client_as(make_user()).get("/v1/plugins").json()
-    assert [p["id"] for p in r["plugins"]] == ["master", "mix_doctor", "room", "vocal_styles"]
+    assert [p["id"] for p in r["plugins"]] == ALL
     prices = {p["id"]: p["price_cents"] for p in r["plugins"]}
-    assert prices == {"master": 9900, "mix_doctor": 5900, "room": 3900, "vocal_styles": 9900}
-    assert r["bundle"]["price_cents"] == 19900 and r["bundle"]["separately_cents"] == 29600
+    assert prices == {"master": 9900, "mix_doctor": 5900, "room": 3900, "vocal_styles": 9900, "keys": 4900,
+                      "beats": 4900, "strings": 5900, "chop": 3900, "synth": 5900, "pads": 3900}
+    assert r["bundle"]["price_cents"] == 19900 and r["bundle"]["separately_cents"] == sum(prices.values())
     assert r["bundle"]["souqsound_price_cents"] == 15920
     assert r["included_in"] == {"bundle": ["professional", "partner"], "master_se": ["artist"]}
     assert r["max_activations"] == 3
-    assert all(p["released"] for p in r["plugins"])
+    released = {p["id"] for p in r["plugins"] if p["released"]}
+    assert released == {"master", "mix_doctor", "room", "vocal_styles", "keys"}
+
+
+def test_coming_instruments_are_only_in_the_bundle(client_as, make_user, stripe):  # noqa: F811
+    c = client_as(make_user())
+    assert c.post("/v1/plugins/checkout", json={"product": "pads"}).status_code == 409
+    assert c.post("/v1/plugins/checkout", json={"product": "keys"}).status_code == 200
 
 
 def test_free_account_has_no_plugin(client_as, make_user):
     me = client_as(make_user()).get("/v1/plugins/me").json()
-    assert me["access"] == {"master": None, "mix_doctor": None, "room": None, "vocal_styles": None}
+    assert me["access"] == _none()
     assert me["downloads"]["allowed"] is False
     assert me["downloads"]["installers"]["windows"]["available"] is False
 
@@ -75,7 +90,7 @@ def test_single_plugin_purchase(client_as, make_user, stripe):  # noqa: F811
     c = client_as(user)
     send(c, _purchase_event(user, "room", f"cs_room_{RUN}_{uuid.uuid4().hex[:6]}"))
     me = c.get("/v1/plugins/me").json()
-    assert me["access"] == {"master": None, "mix_doctor": None, "room": "lifetime", "vocal_styles": None}
+    assert me["access"] == _none(room="lifetime")
     # the bundle can still be bought
     assert c.post("/v1/plugins/checkout", json={"product": "bundle"}).status_code == 200
 
@@ -108,8 +123,7 @@ def test_artist_gets_master_se_and_lifetime_wins(client_as, make_user, stripe): 
     user = make_user()
     c = client_as(user)
     _subscribe(c, user, stripe, "artist")
-    assert c.get("/v1/plugins/me").json()["access"] == {"master": "se", "mix_doctor": None, "room": None,
-                                                        "vocal_styles": None}
+    assert c.get("/v1/plugins/me").json()["access"] == _none(master="se")
     send(c, _purchase_event(user, "master", f"cs_m_{RUN}_{uuid.uuid4().hex[:6]}"))
     assert c.get("/v1/plugins/me").json()["access"]["master"] == "lifetime"
 

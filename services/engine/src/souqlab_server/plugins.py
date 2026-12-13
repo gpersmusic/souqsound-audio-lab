@@ -18,6 +18,13 @@ PLUGINS: dict[str, dict] = {
     "mix_doctor": {"name": "SouqSound Mix Doctor", "price": 5900, "released": True},
     "room": {"name": "SouqSound Room", "price": 3900, "released": True},
     "vocal_styles": {"name": "SouqSound Vocal Styles", "price": 9900, "released": True},
+    # instruments
+    "keys": {"name": "SouqSound Keys", "price": 4900, "released": True},
+    "beats": {"name": "SouqSound Beats", "price": 4900, "released": False},
+    "strings": {"name": "SouqSound Strings", "price": 5900, "released": False},
+    "chop": {"name": "SouqSound Chop", "price": 3900, "released": False},
+    "synth": {"name": "SouqSound Synth", "price": 5900, "released": False},
+    "pads": {"name": "SouqSound Pads", "price": 3900, "released": False},
 }
 BUNDLE = {"name": "SouqSound Bundle", "price": 19900, "plugins": list(PLUGINS)}
 PRODUCTS = ("bundle", *PLUGINS)

@@ -10,7 +10,7 @@
         <line choice="vst3"/>
         <line choice="au"/>
     </choices-outline>
-    <choice id="vst3" title="VST3" description="SouqSound Master, Mix Doctor, Room et Vocal Styles au format VST3 (Ableton Live, FL Studio, Cubase, Reaper, Studio One…).">
+    <choice id="vst3" title="VST3" description="Les effets (Master, Mix Doctor, Room, Vocal Styles) et les instruments SouqSound au format VST3 (Ableton Live, FL Studio, Cubase, Reaper, Studio One…).">
         <pkg-ref id="com.souqsound.plugins.vst3"/>
     </choice>
     <choice id="au" title="Audio Unit (AU)" description="Les mêmes plugins au format AU, pour Logic Pro et GarageBand.">
