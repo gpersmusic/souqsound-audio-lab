@@ -56,7 +56,8 @@ export default function PluginsPage() {
 
   const accessLabel = (a: Access) => a === 'lifetime' ? t('Yours for life') : a === 'subscription' ? t('Included in your plan')
     : a === 'se' ? t('Master SE, included in Artist') : t('Not included')
-  const ownsAll = me ? PLUGIN_IDS.every((id) => me.access[id] === 'lifetime') : false
+  // the owner account has everything for good: nothing to sell it
+  const ownsAll = me ? me.plan === 'owner' || PLUGIN_IDS.every((id) => me.access[id] === 'lifetime') : false
   const price = (cents: number, sq: number) => euros(souqsound ? sq : cents, locale)
   const installers = me?.downloads.installers
 
@@ -86,7 +87,7 @@ export default function PluginsPage() {
                   </div>
                   <div className="flex items-center gap-3">
                     <span className={cn('text-sm', a ? 'text-brand' : 'text-fg-faint')}>{accessLabel(a)}</span>
-                    {a !== 'lifetime' && p?.released && cat?.payments_open && (
+                    {a !== 'lifetime' && me.plan !== 'owner' && p?.released && cat?.payments_open && (
                       <Button variant={chosen === id ? 'primary' : 'outline'} disabled={busy !== null} onClick={() => void buy(id)}>
                         {t('Buy for life · {price}', { price: price(p.price_cents, p.souqsound_price_cents) })}
                       </Button>
