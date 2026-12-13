@@ -440,3 +440,73 @@ def test_synth_presets_are_clean_and_end(tmp_path, preset):
     assert 0.02 < np.abs(y).max() < 1.0
     assert np.abs(y[-SR // 4:]).max() < 2e-3
     assert j["active"] == 0
+
+
+# --- SouqSound Pads ----------------------------------------------------------------
+VOICE, STRINGS_T, GLASS, BREATH, NIGHT = 0, 1, 2, 3, 4
+PADS_INIT = 11  # voice, mood in the middle, no motion, no spray, no reverb
+
+
+def pads(tmp: Path, preset, notes, held=1.5, total=2.5, **over):
+    out = tmp / "pads.f64"
+    kv = [f"{k}={v}" for k, v in over.items()]
+    j = json.loads(cli("pads", out, SR, preset, ",".join(map(str, notes)), held, total, *kv))
+    return np.fromfile(out, dtype="<f8").reshape(-1, 2), j
+
+
+@pytest.mark.parametrize("texture", [VOICE, STRINGS_T, GLASS, BREATH])
+@pytest.mark.parametrize("maqam,tonic,note,offset", [(EQUAL, 0, 57, 0), (RAST, 0, 64, -50), (BAYATI, 2, 52, -50)])
+def test_pads_play_in_tune(tmp_path, texture, maqam, tonic, note, offset):
+    """Grains are resampled to the note: the texture sits on the key, quarter tones included.
+    The breath is half noise, so its measured pitch wanders a little more."""
+    y, _ = pads(tmp_path, PADS_INIT, [note], texture=texture, maqam=maqam, tonic=tonic)
+    assert abs(cents(f0(y, 0.5, 1.4), midi_hz(note + offset / 100))) < (15 if texture == BREATH else 5)
+
+
+def test_pads_night_has_its_sub_octave(tmp_path):
+    y, _ = pads(tmp_path, PADS_INIT, [57], texture=NIGHT)
+    assert abs(cents(f0(y, 0.5, 1.4), midi_hz(45))) < 5
+
+
+@pytest.mark.parametrize("preset", range(12))
+def test_pads_presets_are_clean_and_end(tmp_path, preset):
+    y, j = pads(tmp_path, preset, [48, 55, 60, 63, 67], held=1.5, total=8.0, reverb=0)
+    assert np.isfinite(y).all()
+    assert 0.02 < np.abs(y).max() < 1.0
+    assert np.abs(y[-SR // 4:]).max() < 1e-3
+    assert j["active"] == 0
+
+
+def test_pads_mood_brightens(tmp_path):
+    def highs(mood):
+        y, _ = pads(tmp_path, PADS_INIT, [57], texture=STRINGS_T, mood=mood)
+        s = np.abs(np.fft.rfft(y[SR // 2: int(1.4 * SR), 0])) ** 2
+        f = np.fft.rfftfreq(int(1.4 * SR) - SR // 2, 1 / SR)
+        return s[f > 2000].sum() / s.sum()
+    assert highs(0.9) > 3 * highs(0.1)
+
+
+def test_pads_reverb_and_shimmer_tails(tmp_path):
+    """The reverb rings after the release; shimmer brightens that tail with octaves above."""
+    dry, _ = pads(tmp_path, PADS_INIT, [57], held=1.0, total=4.0, texture=GLASS, release=0, reverb=0)
+    wet, _ = pads(tmp_path, PADS_INIT, [57], held=1.0, total=4.0, texture=GLASS, release=0, reverb=1)
+    shim, _ = pads(tmp_path, PADS_INIT, [57], held=1.0, total=4.0, texture=GLASS, release=0, reverb=1, shimmer=1)
+
+    def tail(x):
+        return np.sqrt((x[int(1.5 * SR):int(2.5 * SR)] ** 2).mean())
+    assert tail(wet) > 20 * max(tail(dry), 1e-6)
+
+    def upper(x):
+        seg = x[int(2.0 * SR):int(4.0 * SR)].mean(axis=1)
+        s = np.abs(np.fft.rfft(seg)) ** 2
+        f = np.fft.rfftfreq(len(seg), 1 / SR)
+        return s[(f > 1500) & (f < 6000)].sum() / s.sum()
+    assert upper(shim) > 5 * upper(wet)
+
+
+def test_pads_shimmer_tail_always_dies(tmp_path):
+    """Full shimmer and reverb on a big chord: loud but bounded, and silent in the end."""
+    y, _ = pads(tmp_path, 5, [48, 55, 60, 64, 67, 72, 79], held=3.0, total=30.0, reverb=1, shimmer=1, mood=1, texture=NIGHT)
+    assert np.isfinite(y).all()
+    assert np.abs(y).max() < 1.0
+    assert np.abs(y[-SR:]).max() < 1e-3

@@ -841,7 +841,7 @@ export const fr: Record<string, string> = {
   "Pads and textures": "Nappes et textures",
   "Atmospheres and textures made from grains of sound, to lay a mood under a voice or a beat.": "Ambiances et textures faites de grains de son, pour poser une atmosphère sous une voix ou un beat.",
   "Granular textures that keep moving": "Textures granulaires toujours en mouvement",
-  "One Mood knob from calm to wide": "Un seul bouton Ambiance, du calme au très large",
+  "One Mood knob from dark to bright": "Un seul bouton Humeur, du sombre au lumineux",
   "Built-in shimmer and reverb": "Shimmer et réverbération intégrés",
   "Instruments": "Instruments",
 }

@@ -33,13 +33,13 @@ def test_catalog_is_public(client_as, make_user):
     assert r["included_in"] == {"bundle": ["professional", "partner"], "master_se": ["artist"]}
     assert r["max_activations"] == 3
     released = {p["id"] for p in r["plugins"] if p["released"]}
-    assert released == {"master", "mix_doctor", "room", "vocal_styles", "keys", "beats", "strings", "chop", "synth"}
+    assert released == {"master", "mix_doctor", "room", "vocal_styles", "keys", "beats", "strings", "chop", "synth", "pads"}
 
 
-def test_coming_instruments_are_only_in_the_bundle(client_as, make_user, stripe):  # noqa: F811
+def test_released_instruments_can_be_bought_alone(client_as, make_user, stripe):  # noqa: F811
     c = client_as(make_user())
-    assert c.post("/v1/plugins/checkout", json={"product": "pads"}).status_code == 409
-    assert c.post("/v1/plugins/checkout", json={"product": "keys"}).status_code == 200
+    for product in ("keys", "beats", "strings", "chop", "synth", "pads"):
+        assert c.post("/v1/plugins/checkout", json={"product": product}).status_code == 200
 
 
 def test_free_account_has_no_plugin(client_as, make_user):

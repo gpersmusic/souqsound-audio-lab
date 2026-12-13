@@ -10,6 +10,7 @@ add_library(souq_dsp STATIC
     src/loudness.cpp
     src/maqam.cpp
     src/master_chain.cpp
+    src/pads.cpp
     src/room_correction.cpp
     src/mix_analysis.cpp
     src/stereo.cpp
