@@ -383,3 +383,60 @@ def test_chop_demo_sound_is_ready(tmp_path):
     y = np.fromfile(out, dtype="<f8").reshape(-1, 2)
     assert 4.5 < len(y) / SR < 5.5
     assert 0.1 < np.abs(y).max() < 1.0
+
+
+# --- SouqSound Synth ---------------------------------------------------------------
+INIT = 15  # plain saw, filter open, no macro
+
+
+def synth(tmp: Path, preset, notes, held=1.0, total=1.6, **over):
+    out = tmp / "synth.f64"
+    kv = [f"{k}={v}" for k, v in over.items()]
+    j = json.loads(cli("synth", out, SR, preset, ",".join(map(str, notes)), held, total, *kv))
+    return np.fromfile(out, dtype="<f8").reshape(-1, 2), j
+
+
+@pytest.mark.parametrize("shape", [0, 1, 2, 3, 1.5])
+@pytest.mark.parametrize("maqam,tonic,note,offset", [(EQUAL, 0, 57, 0), (RAST, 0, 64, -50), (SABA, 2, 64, -50)])
+def test_synth_plays_in_tune(tmp_path, shape, maqam, tonic, note, offset):
+    y, _ = synth(tmp_path, INIT, [note], shape1=shape, maqam=maqam, tonic=tonic)
+    assert abs(cents(f0(y), midi_hz(note + offset / 100))) < 5
+
+
+def test_synth_sub_sits_an_octave_below(tmp_path):
+    y, _ = synth(tmp_path, INIT, [57], sub=1.0, shape1=0)
+    assert abs(cents(f0(y), midi_hz(45))) < 5
+
+
+def test_synth_unison_spreads_in_stereo(tmp_path):
+    def side(unison):
+        y, _ = synth(tmp_path, INIT, [57], unison=unison, detune=0.5)
+        return np.sqrt(((y[:, 0] - y[:, 1]) ** 2).mean()) / np.sqrt(((y[:, 0] + y[:, 1]) ** 2).mean())
+    assert side(1) < 1e-6
+    assert side(4) > 0.1
+
+
+def test_synth_colour_macro_opens_the_filter(tmp_path):
+    def highs(colour):
+        y, _ = synth(tmp_path, INIT, [48], cutoff=0.5, colour=colour)
+        s = np.abs(np.fft.rfft(y[SR // 4: SR, 0])) ** 2
+        f = np.fft.rfftfreq(SR - SR // 4, 1 / SR)
+        return s[f > 2000].sum() / s.sum()
+    assert highs(1.0) > 3 * highs(0.0)
+
+
+def test_synth_mono_glides_to_the_last_note(tmp_path):
+    out = tmp_path / "seq.f64"
+    cli("synthseq", out, SR, 4, 1.6, "0:50:1.4,0.4:57:1.0")  # Raï lead: mono, glide, Bayati on D
+    y = np.fromfile(out, dtype="<f8").reshape(-1, 2)
+    j = json.loads(cli("maqam", BAYATI, 2, 57))
+    assert abs(cents(f0(y, 0.9, 1.35), j["hz"])) < 10  # vibrato from the motion macro stays within a few cents on average
+
+
+@pytest.mark.parametrize("preset", range(16))
+def test_synth_presets_are_clean_and_end(tmp_path, preset):
+    y, j = synth(tmp_path, preset, [48, 55, 60, 63, 67], held=1.0, total=4.5)
+    assert np.isfinite(y).all()
+    assert 0.02 < np.abs(y).max() < 1.0
+    assert np.abs(y[-SR // 4:]).max() < 2e-3
+    assert j["active"] == 0

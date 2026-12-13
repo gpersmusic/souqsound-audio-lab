@@ -33,7 +33,7 @@ def test_catalog_is_public(client_as, make_user):
     assert r["included_in"] == {"bundle": ["professional", "partner"], "master_se": ["artist"]}
     assert r["max_activations"] == 3
     released = {p["id"] for p in r["plugins"] if p["released"]}
-    assert released == {"master", "mix_doctor", "room", "vocal_styles", "keys", "beats", "strings", "chop"}
+    assert released == {"master", "mix_doctor", "room", "vocal_styles", "keys", "beats", "strings", "chop", "synth"}
 
 
 def test_coming_instruments_are_only_in_the_bundle(client_as, make_user, stripe):  # noqa: F811

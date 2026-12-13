@@ -58,7 +58,7 @@ export const PLUGIN_INFO: Record<PluginId, {
     tagline: tk('Chromatic sampler'),
     blurb: tk('Drop in a sound, a voice or an instrument: it is cut into slices and played across the whole keyboard, in tune.'),
     features: [tk('Drag and drop any audio file'), tk('Automatic slicing on the attacks'), tk('Played chromatically with the formants kept'), tk('Reverse, stretch and filter per slice')] },
-  synth: { name: 'SouqSound Synth', short: 'Synth', category: 'instrument', ready: false,
+  synth: { name: 'SouqSound Synth', short: 'Synth', category: 'instrument', ready: true,
     tagline: tk('Synthesiser'),
     blurb: tk('A versatile synthesiser with four macros and presets for each style: leads, basses, plucks and chords.'),
     features: [tk('Two oscillators, a sub and noise'), tk('Four macros that move several settings at once'), tk('Presets for trap, raï, Arabic pop and afro'), tk('Maqam tuning with quarter tones')] },

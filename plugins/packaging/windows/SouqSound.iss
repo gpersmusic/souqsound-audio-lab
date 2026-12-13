@@ -61,6 +61,7 @@ Name: "keys"; Description: "SouqSound Keys (instrument)"; Types: full
 Name: "beats"; Description: "SouqSound Beats (instrument)"; Types: full
 Name: "strings"; Description: "SouqSound Strings (instrument)"; Types: full
 Name: "chop"; Description: "SouqSound Chop (instrument)"; Types: full
+Name: "synth"; Description: "SouqSound Synth (instrument)"; Types: full
 
 [Files]
 Source: "{#Dist}\SouqSound Master.vst3\*"; DestDir: "{app}\SouqSound Master.vst3"; Components: master; Flags: recursesubdirs createallsubdirs ignoreversion
@@ -71,6 +72,7 @@ Source: "{#Dist}\SouqSound Keys.vst3\*"; DestDir: "{app}\SouqSound Keys.vst3"; C
 Source: "{#Dist}\SouqSound Beats.vst3\*"; DestDir: "{app}\SouqSound Beats.vst3"; Components: beats; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#Dist}\SouqSound Strings.vst3\*"; DestDir: "{app}\SouqSound Strings.vst3"; Components: strings; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#Dist}\SouqSound Chop.vst3\*"; DestDir: "{app}\SouqSound Chop.vst3"; Components: chop; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "{#Dist}\SouqSound Synth.vst3\*"; DestDir: "{app}\SouqSound Synth.vst3"; Components: synth; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Code]
 procedure InitializeWizard;

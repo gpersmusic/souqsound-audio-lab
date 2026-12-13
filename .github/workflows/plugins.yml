@@ -63,7 +63,7 @@ jobs:
           if [ "$RUNNER_OS" = "macOS" ]; then PV=pluginval/pluginval.app/Contents/MacOS/pluginval;
           elif [ "$RUNNER_OS" = "Windows" ]; then PV=pluginval/pluginval.exe; else PV=pluginval/pluginval; fi
           chmod +x "$PV" || true
-          for NAME in "SouqSound Master" "SouqSound Mix Doctor" "SouqSound Room" "SouqSound Vocal Styles" "SouqSound Keys" "SouqSound Beats" "SouqSound Strings" "SouqSound Chop"; do
+          for NAME in "SouqSound Master" "SouqSound Mix Doctor" "SouqSound Room" "SouqSound Vocal Styles" "SouqSound Keys" "SouqSound Beats" "SouqSound Strings" "SouqSound Chop" "SouqSound Synth"; do
             VST3="$(find plugins/build -name "$NAME.vst3" -maxdepth 6 | head -1)"
             echo "::group::$NAME"
             "$PV" --strictness-level 8 --skip-gui-tests --validate "$VST3"
@@ -73,7 +73,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist
-          for T in Master:SouqSoundMaster:master MixDoctor:SouqSoundMixDoctor:mixdoctor Room:SouqSoundRoom:room VocalStyles:SouqSoundVocalStyles:vocalstyles Keys:SouqSoundKeys:keys Beats:SouqSoundBeats:beats Strings:SouqSoundStrings:strings Chop:SouqSoundChop:chop; do
+          for T in Master:SouqSoundMaster:master MixDoctor:SouqSoundMixDoctor:mixdoctor Room:SouqSoundRoom:room VocalStyles:SouqSoundVocalStyles:vocalstyles Keys:SouqSoundKeys:keys Beats:SouqSoundBeats:beats Strings:SouqSoundStrings:strings Chop:SouqSoundChop:chop Synth:SouqSoundSynth:synth; do
             IFS=: read -r _ TARGET DIR <<< "$T"
             ART="plugins/build/$DIR/${TARGET}_artefacts/Release"
             cp -R "$ART"/VST3/*.vst3 dist/

@@ -14,6 +14,7 @@ add_library(souq_dsp STATIC
     src/mix_analysis.cpp
     src/stereo.cpp
     src/strings.cpp
+    src/synth_engine.cpp
     src/truepeak.cpp
     src/vocal.cpp)
 target_include_directories(souq_dsp PUBLIC include)

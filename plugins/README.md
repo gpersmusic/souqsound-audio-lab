@@ -20,6 +20,7 @@ plugins/
   beats/       SouqSound Beats (instrument)
   strings/     SouqSound Strings (instrument)
   chop/        SouqSound Chop (instrument)
+  synth/       SouqSound Synth (instrument)
 ```
 
 ## Build
@@ -134,6 +135,16 @@ tape-style resampling. The sound and its slices are saved in the session
 (FLAC). Until a sound is loaded, a short phrase made by the Beats and Keys
 engines is there to play with. Tests check onset positions, grids, pads,
 tuning, formant position, reverse and stretch.
+
+**SouqSound Synth** (`dsp/synth_engine`): two oscillators morphing sine,
+triangle, saw and square (band-limited), up to five unison copies spread in
+stereo, a sub an octave below, noise, a resonant low-pass with its envelope,
+chorus, ping-pong delay and drive. Four macros (colour, motion, space, energy)
+move several settings at once; space also feeds the plugin's reverb. Poly or
+mono with legato glide. Sixteen presets grouped by style (trap, raï, Arabic
+pop, afro, bass). Tests check tuning of every shape on quarter tones, the sub,
+the unison's stereo, the colour macro, mono glide and every preset's level and
+release.
 
 ## Sign-in and licences
 
