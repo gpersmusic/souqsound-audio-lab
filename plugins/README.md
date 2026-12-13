@@ -16,6 +16,7 @@ plugins/
   mixdoctor/   SouqSound Mix Doctor
   room/        SouqSound Room
   vocalstyles/ SouqSound Vocal Styles
+  keys/        SouqSound Keys (instrument)
 ```
 
 ## Build
@@ -86,6 +87,20 @@ Night R&B, Raï Street) set the knobs and the voicing behind them; the names
 are descriptive and no artist's name or voice is used. Latency: 12.5 ms
 (the shifter's half grain), reported to the host; the dry signal of the Mix
 knob is delayed by the same amount.
+
+## Instruments
+
+The instruments share `dsp/maqam` (nine maqamat: the keys of the half-flat
+degrees sound 50 cents low, e.g. Rast on C lowers E and B), `dsp/synth`
+(band-limited oscillators, state-variable filter, envelopes, chorus) and
+`common/SouqInstrument.h` (on-screen keyboard that marks the lowered keys,
+preset bar, MIDI loop). Everything is synthesised: no samples.
+
+**SouqSound Keys** (`dsp/keys`): organ (additive drawbars, percussion), electric
+piano (two-operator FM with a tine), oriental lead (mono, glide, vibrato that
+comes in after the attack) and accordion (detuned musette reeds, bellows
+formant). Twelve presets, named after uses. `tests/test_instruments.py` checks
+the tuning of every model to 5 cents, levels, release and glide.
 
 ## Sign-in and licences
 

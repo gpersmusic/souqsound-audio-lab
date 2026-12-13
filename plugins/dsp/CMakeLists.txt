@@ -3,8 +3,10 @@ add_library(souq_dsp STATIC
     src/compressor.cpp
     src/correction_chain.cpp
     src/fft.cpp
+    src/keys.cpp
     src/limiter.cpp
     src/loudness.cpp
+    src/maqam.cpp
     src/master_chain.cpp
     src/room_correction.cpp
     src/mix_analysis.cpp

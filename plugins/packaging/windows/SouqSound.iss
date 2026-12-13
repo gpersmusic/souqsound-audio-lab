@@ -57,12 +57,14 @@ Name: "master"; Description: "SouqSound Master"; Types: full
 Name: "mixdoctor"; Description: "SouqSound Mix Doctor"; Types: full
 Name: "room"; Description: "SouqSound Room"; Types: full
 Name: "vocalstyles"; Description: "SouqSound Vocal Styles"; Types: full
+Name: "keys"; Description: "SouqSound Keys (instrument)"; Types: full
 
 [Files]
 Source: "{#Dist}\SouqSound Master.vst3\*"; DestDir: "{app}\SouqSound Master.vst3"; Components: master; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#Dist}\SouqSound Mix Doctor.vst3\*"; DestDir: "{app}\SouqSound Mix Doctor.vst3"; Components: mixdoctor; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#Dist}\SouqSound Room.vst3\*"; DestDir: "{app}\SouqSound Room.vst3"; Components: room; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#Dist}\SouqSound Vocal Styles.vst3\*"; DestDir: "{app}\SouqSound Vocal Styles.vst3"; Components: vocalstyles; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "{#Dist}\SouqSound Keys.vst3\*"; DestDir: "{app}\SouqSound Keys.vst3"; Components: keys; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Code]
 procedure InitializeWizard;

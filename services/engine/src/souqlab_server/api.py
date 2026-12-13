@@ -625,7 +625,7 @@ async def billing_webhook(request: Request):
 
 # --------------------------------------------------------- plugins (VST3 / AU)
 class PluginCheckoutIn(BaseModel):
-    product: str = Field(pattern="^(bundle|master|mix_doctor|room|vocal_styles)$")
+    product: str = Field(pattern="^(bundle|master|mix_doctor|room|vocal_styles|keys|beats|strings|chop|synth|pads)$")
     member_code: str | None = Field(default=None, max_length=64)  # Souqsound clients: -20 %
 
 
@@ -652,7 +652,7 @@ def plugins_checkout(body: PluginCheckoutIn, user: User = Depends(current_user))
 
 
 # --------------------------------------------------------- plugin sign-in and licences
-PLUGIN_ID = "^(master|mix_doctor|room|vocal_styles)$"
+PLUGIN_ID = "^(master|mix_doctor|room|vocal_styles|keys|beats|strings|chop|synth|pads)$"
 
 
 class PluginAuthStartIn(BaseModel):

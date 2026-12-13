@@ -5,7 +5,7 @@ import { tk } from './i18n/translate'
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
 const PENDING = 'souqlab:pending-plugin'
 
-export type PluginId = 'master' | 'mix_doctor' | 'room' | 'vocal_styles'
+export type PluginId = 'master' | 'mix_doctor' | 'room' | 'vocal_styles' | 'keys' | 'beats' | 'strings' | 'chop' | 'synth' | 'pads'
 export type Product = PluginId | 'bundle'
 export type Access = 'lifetime' | 'subscription' | 'se' | null
 
@@ -22,7 +22,7 @@ export type MyPlugins = {
 }
 
 /** What each plugin does, and where it stands. English text as translation keys. */
-export type PluginCategory = 'mastering' | 'mix' | 'monitoring' | 'vocal'
+export type PluginCategory = 'mastering' | 'mix' | 'monitoring' | 'vocal' | 'instrument'
 export const PLUGIN_INFO: Record<PluginId, {
   name: string; short: string; category: PluginCategory; tagline: string; blurb: string; features: string[]; ready: boolean
 }> = {
@@ -42,11 +42,37 @@ export const PLUGIN_INFO: Record<PluginId, {
     tagline: tk('Vocal chain'),
     blurb: tk('A complete vocal chain with seven mix styles: automatic pitch correction, doubles, delays locked to the tempo and reverbs, with a few big knobs.'),
     features: [tk('Seven styles, from Neon Night to Raï Street'), tk('Pitch correction in your key and scale'), tk('Doubles, tempo delays and reverb in one plugin'), tk('De-esser, compression and warmth built in')] },
+  keys: { name: 'SouqSound Keys', short: 'Keys', category: 'instrument', ready: true,
+    tagline: tk('Oriental keyboards'),
+    blurb: tk('The keyboards of raï, chaabi and Arabic pop: organ, electric piano, oriental lead and accordion, tuned to the maqam you choose, quarter tones included.'),
+    features: [tk('Organ, electric piano, oriental lead and accordion'), tk('Nine maqamat with quarter tones: Rast, Bayati, Saba, Sikah, Hijaz…'), tk('Lead with glide and a sung, delayed vibrato'), tk('Twelve presets, built-in chorus, warmth and reverb')] },
+  beats: { name: 'SouqSound Beats', short: 'Beats', category: 'instrument', ready: false,
+    tagline: tk('808 and percussion'),
+    blurb: tk('Deep 808 bass and oriental percussion (darbuka, bendir, tbel, claps) with grooves ready to play: maqsum, chaabi 6/8, trap.'),
+    features: [tk('Tuned 808 with glide and drive'), tk('Darbuka, bendir, tbel and claps, synthesised'), tk('Grooves ready to play, locked to your tempo'), tk('Each sound tuned and shaped on its own')] },
+  strings: { name: 'SouqSound Strings', short: 'Strings', category: 'instrument', ready: false,
+    tagline: tk('Plucked strings'),
+    blurb: tk('Oud, qanun, saz and guitar by physical modelling: plucked strings and a wooden body, in quarter tones.'),
+    features: [tk('Oud, qanun, saz and nylon guitar'), tk('Physical modelling: every note is played, not replayed'), tk('Maqam tuning with quarter tones'), tk('Tremolo picking for the qanun and the oud')] },
+  chop: { name: 'SouqSound Chop', short: 'Chop', category: 'instrument', ready: false,
+    tagline: tk('Chromatic sampler'),
+    blurb: tk('Drop in a sound, a voice or an instrument: it is cut into slices and played across the whole keyboard, in tune.'),
+    features: [tk('Drag and drop any audio file'), tk('Automatic slicing on the attacks'), tk('Played chromatically with the formants kept'), tk('Reverse, stretch and filter per slice')] },
+  synth: { name: 'SouqSound Synth', short: 'Synth', category: 'instrument', ready: false,
+    tagline: tk('Synthesiser'),
+    blurb: tk('A versatile synthesiser with four macros and presets for each style: leads, basses, plucks and chords.'),
+    features: [tk('Two oscillators, a sub and noise'), tk('Four macros that move several settings at once'), tk('Presets for trap, raï, Arabic pop and afro'), tk('Maqam tuning with quarter tones')] },
+  pads: { name: 'SouqSound Pads', short: 'Pads', category: 'instrument', ready: false,
+    tagline: tk('Pads and textures'),
+    blurb: tk('Atmospheres and textures made from grains of sound, to lay a mood under a voice or a beat.'),
+    features: [tk('Granular textures that keep moving'), tk('One Mood knob from calm to wide'), tk('Built-in shimmer and reverb'), tk('Maqam tuning with quarter tones')] },
 }
 export const CATEGORY_LABEL: Record<PluginCategory, string> = {
-  mastering: tk('Mastering'), mix: tk('Mix'), monitoring: tk('Monitoring'), vocal: tk('Vocals'),
+  mastering: tk('Mastering'), mix: tk('Mix'), monitoring: tk('Monitoring'), vocal: tk('Vocals'), instrument: tk('Instruments'),
 }
 export const PLUGIN_IDS = Object.keys(PLUGIN_INFO) as PluginId[]
+/** The four effects, fanned out on the studio headers. */
+export const EFFECT_IDS: PluginId[] = ['master', 'mix_doctor', 'room', 'vocal_styles']
 
 export async function publicPlugins(): Promise<Catalog> {
   const r = await fetch(`${API_URL}/v1/plugins`)

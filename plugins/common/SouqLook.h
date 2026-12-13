@@ -16,7 +16,7 @@ namespace souqui {
 inline const juce::Colour kText{0xffecf2ee}, kMuted{0xffa9bdb3}, kFaint{0xff7d9188}, kLine{0x1fffffff},
     kWarn{0xfff2b84b}, kBad{0xffef6b5b};
 
-enum class Motif { speakers, pulse, room, smoke };
+enum class Motif { speakers, pulse, room, smoke, keys, drum, strings, slices, scope, nebula };
 
 // same colours as PLUGIN_THEME on the site
 struct Theme {
@@ -27,6 +27,13 @@ inline const Theme kMasterTheme{juce::Colour(0xff04140d), juce::Colour(0xff0f5c3
 inline const Theme kDoctorTheme{juce::Colour(0xff03141a), juce::Colour(0xff0b5560), juce::Colour(0xff5fe3d3), juce::Colour(0xff22b5b0), Motif::pulse};
 inline const Theme kRoomTheme{juce::Colour(0xff050e1c), juce::Colour(0xff163f63), juce::Colour(0xff7cc8f2), juce::Colour(0xff2f86c4), Motif::room};
 inline const Theme kVocalTheme{juce::Colour(0xff1a0805), juce::Colour(0xff8a3414), juce::Colour(0xffffb36b), juce::Colour(0xfff06a2e), Motif::smoke};
+// instruments
+inline const Theme kKeysTheme{juce::Colour(0xff150716), juce::Colour(0xff5a1f5e), juce::Colour(0xffffcf6b), juce::Colour(0xffc2489a), Motif::keys};
+inline const Theme kBeatsTheme{juce::Colour(0xff160606), juce::Colour(0xff6e1a12), juce::Colour(0xffff8a5c), juce::Colour(0xffd8402a), Motif::drum};
+inline const Theme kStringsTheme{juce::Colour(0xff120c05), juce::Colour(0xff5c3b16), juce::Colour(0xffe8c27a), juce::Colour(0xffb7802f), Motif::strings};
+inline const Theme kChopTheme{juce::Colour(0xff14051a), juce::Colour(0xff6a1460), juce::Colour(0xffff7ad9), juce::Colour(0xffd23fb0), Motif::slices};
+inline const Theme kSynthTheme{juce::Colour(0xff060a1c), juce::Colour(0xff26206e), juce::Colour(0xff7cf0ff), juce::Colour(0xff6a4cff), Motif::scope};
+inline const Theme kPadsTheme{juce::Colour(0xff070b18), juce::Colour(0xff2b3f70), juce::Colour(0xffc6b6ff), juce::Colour(0xff5d7fd8), Motif::nebula};
 
 // JUCE reads a plain char* as ASCII: every UI text goes through this
 inline juce::String tr(const char* utf8) { return juce::String::fromUTF8(utf8); }
@@ -151,6 +158,90 @@ inline void paintMotif(juce::Graphics& g, juce::Rectangle<float> b, const Theme&
                 p.cubicTo(b.getX() + w * 0.7f, b.getY() + h * 0.35f - o * 0.4f, b.getX() + w * 0.8f, b.getY() + h * 0.1f - o * 0.2f,
                           b.getRight() + 20, b.getY() + h * 0.05f - o * 0.2f);
                 glowStroke(g, p, i % 2 ? pink : t.accent, 1.2f, 0.75f - i * 0.1f);
+            }
+            break;
+        }
+        case Motif::keys: {  // a keyboard seen from above, fading into the night
+            const float kw = 34.0f, top = b.getY() + h * 0.30f;
+            for (int i = 0; i * kw < w + kw; ++i) {
+                const float x = b.getX() + i * kw;
+                g.setColour(juce::Colours::white.withAlpha(0.05f));
+                g.fillRoundedRectangle(x + 1, top, kw - 2, h * 0.7f, 4.0f);
+                const int pc = i % 7;
+                if (pc != 2 && pc != 6) {
+                    g.setColour(juce::Colour(0xff050208).withAlpha(0.55f));
+                    g.fillRoundedRectangle(x + kw * 0.68f, top, kw * 0.64f, h * 0.42f, 3.0f);
+                }
+            }
+            juce::Path p;
+            p.startNewSubPath(b.getX(), top - 6);
+            p.lineTo(b.getRight(), top - 6);
+            glowStroke(g, p, t.accent, 1.5f, 0.5f);
+            break;
+        }
+        case Motif::drum: {  // a drum skin: rings from a hit point
+            const juce::Point<float> c(b.getX() + w * 0.72f, b.getY() + h * 0.5f);
+            for (int i = 0; i < 9; ++i) {
+                const float r = 40.0f + i * 46.0f;
+                g.setColour(t.accent.withAlpha(0.16f - i * 0.015f));
+                g.drawEllipse(c.x - r, c.y - r, 2 * r, 2 * r, i == 0 ? 2.0f : 1.2f);
+            }
+            break;
+        }
+        case Motif::strings: {  // strings running across, one vibrating
+            for (int i = 0; i < 6; ++i) {
+                juce::Path p;
+                const float y = b.getY() + h * (0.25f + i * 0.1f);
+                p.startNewSubPath(b.getX(), y);
+                for (float x = 0; x <= w; x += 8.0f)
+                    p.lineTo(b.getX() + x, y + (i == 2 ? 6.0f * std::sin(x * 0.05f) * std::sin(juce::MathConstants<float>::pi * x / w) : 0.0f));
+                glowStroke(g, p, t.accent, 1.0f, i == 2 ? 0.7f : 0.3f);
+            }
+            break;
+        }
+        case Motif::slices: {  // a waveform cut into slices
+            const int n = static_cast<int>(w / 4);
+            for (int i = 0; i < n; ++i) {
+                const float u = static_cast<float>(i) / n;
+                const float a = h * 0.18f * std::abs(std::sin(u * 31.0f) * std::sin(u * 7.0f + 1.0f)) + 2.0f;
+                g.setColour(t.accent.withAlpha(0.18f));
+                g.fillRect(b.getX() + i * 4.0f, b.getY() + h * 0.5f - a, 2.0f, 2 * a);
+            }
+            for (int k = 1; k < 8; ++k) {
+                g.setColour(juce::Colours::white.withAlpha(0.08f));
+                g.drawVerticalLine(juce::roundToInt(b.getX() + w * k / 8.0f), b.getY() + h * 0.2f, b.getY() + h * 0.8f);
+            }
+            break;
+        }
+        case Motif::scope: {  // an oscilloscope grid with a morphing wave
+            for (float x = b.getX(); x < b.getRight(); x += 48.0f) {
+                g.setColour(juce::Colours::white.withAlpha(0.04f));
+                g.drawVerticalLine(juce::roundToInt(x), b.getY(), b.getBottom());
+            }
+            for (int i = 0; i < 3; ++i) {
+                juce::Path p;
+                const float y0 = b.getY() + h * (0.4f + i * 0.08f);
+                p.startNewSubPath(b.getX(), y0);
+                for (float x = 0; x <= w; x += 4.0f) {
+                    const float ph = x / w * 6.2831f * (2 + i);
+                    p.lineTo(b.getX() + x, y0 + 24.0f * (std::sin(ph) + (i * 0.3f) * std::sin(3 * ph)));
+                }
+                glowStroke(g, p, t.accent, 1.2f, 0.55f - i * 0.15f);
+            }
+            break;
+        }
+        case Motif::nebula: {  // soft clouds and a few stars
+            std::mt19937 rng(11);
+            std::uniform_real_distribution<float> U(0.0f, 1.0f);
+            for (int i = 0; i < 6; ++i) {
+                const float cx = b.getX() + w * U(rng), cy = b.getY() + h * U(rng), r = 80.0f + 140.0f * U(rng);
+                g.setGradientFill(juce::ColourGradient(t.glow.withAlpha(0.14f), cx, cy, t.glow.withAlpha(0.0f), cx + r, cy, true));
+                g.fillEllipse(cx - r, cy - r, 2 * r, 2 * r);
+            }
+            for (int i = 0; i < 70; ++i) {
+                g.setColour(juce::Colours::white.withAlpha(0.15f + 0.4f * U(rng)));
+                const float sz = 1.0f + 1.5f * U(rng);
+                g.fillEllipse(b.getX() + w * U(rng), b.getY() + h * U(rng), sz, sz);
             }
             break;
         }

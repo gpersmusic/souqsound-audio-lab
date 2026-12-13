@@ -11,6 +11,12 @@ export const PLUGIN_THEME: Record<PluginId, { from: string; to: string; accent: 
   mix_doctor: { from: '#03141A', to: '#0B5560', accent: '#5FE3D3', glow: '#22B5B0' },
   room: { from: '#050E1C', to: '#163F63', accent: '#7CC8F2', glow: '#2F86C4' },
   vocal_styles: { from: '#1A0805', to: '#8A3414', accent: '#FFB36B', glow: '#F06A2E' },
+  keys: { from: '#150716', to: '#5A1F5E', accent: '#FFCF6B', glow: '#C2489A' },
+  beats: { from: '#160606', to: '#6E1A12', accent: '#FF8A5C', glow: '#D8402A' },
+  strings: { from: '#120C05', to: '#5C3B16', accent: '#E8C27A', glow: '#B7802F' },
+  chop: { from: '#14051A', to: '#6A1460', accent: '#FF7AD9', glow: '#D23FB0' },
+  synth: { from: '#060A1C', to: '#26206E', accent: '#7CF0FF', glow: '#6A4CFF' },
+  pads: { from: '#070B18', to: '#2B3F70', accent: '#C6B6FF', glow: '#5D7FD8' },
 }
 
 export function PluginArt({ id, className, title }: { id: PluginId; className?: string; title?: string }) {
@@ -51,6 +57,12 @@ export function PluginArt({ id, className, title }: { id: PluginId; className?: 
       {id === 'mix_doctor' && <DoctorArt th={th} soft={g('soft')} />}
       {id === 'room' && <RoomArt th={th} soft={g('soft')} />}
       {id === 'vocal_styles' && <VocalArt th={th} soft={g('soft')} />}
+      {id === 'keys' && <KeysArt th={th} soft={g('soft')} />}
+      {id === 'beats' && <BeatsArt th={th} soft={g('soft')} />}
+      {id === 'strings' && <StringsArt th={th} soft={g('soft')} />}
+      {id === 'chop' && <ChopArt th={th} soft={g('soft')} />}
+      {id === 'synth' && <SynthArt th={th} soft={g('soft')} />}
+      {id === 'pads' && <PadsArt th={th} soft={g('soft')} />}
       <rect width="300" height="400" fill={`url(#${g('shade')})`} />
       <rect width="300" height="400" filter={`url(#${g('grain')})`} />
     </svg>
@@ -163,6 +175,113 @@ function VocalArt({ th, soft }: { th: Th; soft: string }) {
         <line x1="0" y1="24" x2="0" y2="74" stroke={th.accent} strokeOpacity="0.8" strokeWidth="3" />
         <rect x="-26" y="74" width="52" height="7" rx="3.5" fill={th.accent} opacity="0.8" />
       </g>
+    </g>
+  )
+}
+
+/** A keyboard seen from above, two keys marked a quarter tone low. */
+function KeysArt({ th, soft }: { th: Th; soft: string }) {
+  const whites = Array.from({ length: 9 }, (_, i) => i)
+  const blacks = [0, 1, 3, 4, 5, 7, 8]
+  return (
+    <g transform="rotate(-14 150 200)">
+      <rect x="-10" y="150" width="320" height="170" rx="12" fill={th.glow} opacity="0.35" filter={`url(#${soft})`} />
+      {whites.map((i) => (
+        <rect key={i} x={6 + i * 33} y="140" width="31" height="170" rx="4" fill="#EDE6EE" opacity="0.92" />
+      ))}
+      {blacks.map((i) => (
+        <rect key={`b${i}`} x={28 + i * 33} y="140" width="20" height="100" rx="3" fill="#120D14" />
+      ))}
+      {[2, 6].map((i) => (
+        <g key={`m${i}`}>
+          <circle cx={21 + i * 33} cy="290" r="7" fill={th.glow} />
+          <text x={21 + i * 33} y="272" textAnchor="middle" fontFamily="ui-monospace, monospace" fontSize="10" fill={th.glow}>−¼</text>
+        </g>
+      ))}
+      <path d="M-10 128 H310" stroke={th.accent} strokeWidth="2" strokeOpacity="0.7" />
+    </g>
+  )
+}
+
+/** A drum skin hit: rings spreading from the centre, a fat 808 wave under it. */
+function BeatsArt({ th, soft }: { th: Th; soft: string }) {
+  return (
+    <g>
+      <circle cx="150" cy="170" r="70" fill={th.glow} opacity="0.4" filter={`url(#${soft})`} />
+      {[0, 1, 2, 3, 4, 5].map((i) => (
+        <circle key={i} cx="150" cy="170" r={40 + i * 26} fill="none" stroke={th.accent} strokeOpacity={0.7 - i * 0.11} strokeWidth={i === 0 ? 3 : 1.5} />
+      ))}
+      <circle cx="150" cy="170" r="36" fill="#1C0806" stroke={th.accent} strokeWidth="2" />
+      <path d="M0 330 C 40 250, 70 250, 100 330 S 150 360, 175 330 S 215 310, 240 330 S 280 340, 300 330" fill="none" stroke={th.accent} strokeWidth="3" strokeOpacity="0.85" />
+    </g>
+  )
+}
+
+/** Strings across an oud's rosette, one of them still vibrating. */
+function StringsArt({ th, soft }: { th: Th; soft: string }) {
+  return (
+    <g>
+      <circle cx="150" cy="190" r="86" fill={th.glow} opacity="0.35" filter={`url(#${soft})`} />
+      <circle cx="150" cy="190" r="70" fill="#1A1108" stroke={th.accent} strokeOpacity="0.6" strokeWidth="2" />
+      {Array.from({ length: 12 }, (_, i) => {
+        const a = (i / 12) * Math.PI * 2
+        return <circle key={i} cx={150 + 44 * Math.cos(a)} cy={190 + 44 * Math.sin(a)} r="12" fill="none" stroke={th.accent} strokeOpacity="0.45" />
+      })}
+      {Array.from({ length: 6 }, (_, i) => {
+        const x = 118 + i * 13
+        const d = i === 2 ? `M${x} 0 Q ${x + 9} 200, ${x} 400` : `M${x} 0 L ${x} 400`
+        return <path key={`s${i}`} d={d} fill="none" stroke="#F6E3BC" strokeOpacity={i === 2 ? 0.9 : 0.5} strokeWidth={i < 2 ? 1.6 : 1.1} />
+      })}
+    </g>
+  )
+}
+
+/** A waveform cut into slices, one slice lifted out. */
+function ChopArt({ th, soft }: { th: Th; soft: string }) {
+  const bars = Array.from({ length: 56 }, (_, i) => 8 + 70 * Math.abs(Math.sin(i * 0.62) * Math.sin(i * 0.17 + 1)))
+  return (
+    <g>
+      <rect x="110" y="100" width="70" height="180" rx="10" fill={th.glow} opacity="0.35" filter={`url(#${soft})`} />
+      {bars.map((h, i) => {
+        const x = 10 + i * 5
+        const lifted = x >= 118 && x < 172
+        return <rect key={i} x={x} y={(lifted ? 160 : 200) - h / 2} width="3" height={h} rx="1.5" fill={th.accent} opacity={lifted ? 0.95 : 0.45} />
+      })}
+      {[60, 115, 175, 235].map((x) => (
+        <line key={x} x1={x} x2={x} y1="110" y2="300" stroke="#fff" strokeOpacity="0.25" strokeDasharray="3 5" />
+      ))}
+    </g>
+  )
+}
+
+/** An oscilloscope: a wave turning from sine to saw. */
+function SynthArt({ th, soft }: { th: Th; soft: string }) {
+  const pts = (k: number) => Array.from({ length: 61 }, (_, i) => {
+    const x = i * 5, ph = (i / 60) * Math.PI * 6
+    const y = 190 - 50 * ((1 - k) * Math.sin(ph) + k * (((ph / Math.PI) % 2) - 1))
+    return `${x},${y.toFixed(1)}`
+  }).join(' ')
+  return (
+    <g>
+      {Array.from({ length: 7 }, (_, i) => <line key={i} x1={i * 50} x2={i * 50} y1="0" y2="400" stroke="#fff" strokeOpacity="0.05" />)}
+      {Array.from({ length: 8 }, (_, i) => <line key={`h${i}`} x1="0" x2="300" y1={i * 50} y2={i * 50} stroke="#fff" strokeOpacity="0.05" />)}
+      <polyline points={pts(0)} fill="none" stroke={th.glow} strokeWidth="10" opacity="0.35" filter={`url(#${soft})`} />
+      <polyline points={pts(0)} fill="none" stroke={th.accent} strokeWidth="2.5" />
+      <polyline points={pts(0.6)} fill="none" stroke={th.accent} strokeWidth="1.5" strokeOpacity="0.45" transform="translate(0 90)" />
+    </g>
+  )
+}
+
+/** Clouds of light and a few stars. */
+function PadsArt({ th, soft }: { th: Th; soft: string }) {
+  const stars = Array.from({ length: 40 }, (_, i) => [(i * 73) % 300, (i * 131) % 400, 0.6 + ((i * 7) % 10) / 10] as const)
+  return (
+    <g>
+      {[[90, 150, 90], [200, 230, 110], [140, 300, 70]].map(([x, y, r], i) => (
+        <circle key={i} cx={x} cy={y} r={r} fill={i === 1 ? th.accent : th.glow} opacity={i === 1 ? 0.22 : 0.4} filter={`url(#${soft})`} />
+      ))}
+      {stars.map(([x, y, s], i) => <circle key={`s${i}`} cx={x} cy={y} r={s} fill="#fff" opacity={0.25 + (i % 5) * 0.12} />)}
+      <path d="M20 250 C 80 200, 140 290, 200 230 S 280 200, 300 220" fill="none" stroke={th.accent} strokeOpacity="0.6" strokeWidth="1.5" />
     </g>
   )
 }

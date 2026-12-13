@@ -39,7 +39,8 @@ export function PluginCarousel({ onOpen }: { onOpen: (id: PluginId) => void }) {
                 front ? 'z-30' : Math.abs(d) === 1 ? 'z-20' : 'z-10')}
               style={{
                 transform: `translateX(calc(-50% + ${d * 62}%)) scale(${front ? 1 : Math.abs(d) === 1 ? 0.82 : 0.68}) rotateY(${d * -8}deg)`,
-                opacity: front ? 1 : Math.abs(d) === 1 ? 0.75 : 0.35,
+                opacity: front ? 1 : Math.abs(d) === 1 ? 0.75 : Math.abs(d) === 2 ? 0.35 : 0,
+                pointerEvents: Math.abs(d) > 2 ? 'none' : undefined,
               }}>
               <button type="button" onClick={() => (front ? onOpen(id) : go(d))} aria-label={front ? t('See {name}', { name: info.name }) : info.name}
                 className={cn('group relative block h-full w-full overflow-hidden rounded-[28px] border text-start shadow-2xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand',

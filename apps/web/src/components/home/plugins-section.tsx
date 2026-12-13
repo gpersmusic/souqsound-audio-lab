@@ -42,7 +42,7 @@ export function PluginsSection({ souqsound, signedIn, page = false }: { souqsoun
         </div>
         )}
 
-        <div className="mt-10 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <div className="mt-10 grid gap-4 md:grid-cols-2 xl:grid-cols-5">
           {PLUGIN_IDS.map((id) => {
             const info = PLUGIN_INFO[id]
             const p = cat?.plugins.find((x) => x.id === id)

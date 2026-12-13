@@ -61,7 +61,8 @@ def test_device_code_flow(client_as, make_user):
     assert r["status"] == "approved"
     p = _payload(r["license"])
     assert p["sub"] == str(user.id) and p["mid"] == machine
-    assert p["ent"] == {"master": "full", "mix_doctor": "full", "room": "full", "vocal_styles": "full"}
+    assert p["ent"] == {k: "full" for k in ("master", "mix_doctor", "room", "vocal_styles", "keys", "beats", "strings",
+                                             "chop", "synth", "pads")}
     assert p["exp"] - p["iat"] == plugin_license.SUB_VALIDITY
     assert plugin_license.read(r["license"]) == p
     # the licence is handed out once
