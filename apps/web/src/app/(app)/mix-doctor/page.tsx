@@ -5,8 +5,8 @@ import { ToolHero } from '@/components/studio/tool-hero'
 // per-user content behind sign-in: never prerender at build time
 export const dynamic = 'force-dynamic'
 
-export default function MixDoctorPage() {
-  const t = getT()
+export default async function MixDoctorPage() {
+  const t = await getT()
   return (
     <div className="flex flex-col gap-5">
       <ToolHero art="mix_doctor" tag={t('Mix Doctor')} title={t('Diagnosed mixes')}>

@@ -18,6 +18,7 @@ from .config import get_settings
 
 _CACHE: dict[str, tuple[float, "User"]] = {}
 CACHE_SECONDS = 60
+CACHE_MAX = 5000  # tokens kept at most; the cache is cleared beyond (bounded memory)
 
 
 @dataclass(frozen=True)
@@ -53,5 +54,11 @@ def current_user(authorization: str | None = Header(default=None)) -> User:
         raise _unauthorized("Session expired or invalid")
     data = r.json()
     user = User(id=data["id"], email=data.get("email"))
+    if len(_CACHE) >= CACHE_MAX:
+        now = time.time()
+        for k in [k for k, v in _CACHE.items() if v[0] <= now]:
+            _CACHE.pop(k, None)
+        if len(_CACHE) >= CACHE_MAX:
+            _CACHE.clear()
     _CACHE[key] = (time.time() + CACHE_SECONDS, user)
     return user

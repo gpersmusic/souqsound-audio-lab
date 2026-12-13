@@ -1,4 +1,5 @@
 'use client'
+import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import { useEffect, useId, useState } from 'react'
 import { CompareView } from '@/components/compare-view'
@@ -39,7 +40,8 @@ function Number_({ label, value, min, max, step, unit, onChange }: {
   )
 }
 
-export default function MasterPage({ params }: { params: { id: string } }) {
+export default function MasterPage() {
+  const params = useParams<{ id: string }>()
   const { t, dateTime } = useI18n()
   const [file, setFile] = useState<AudioFile | null>(null)
   const [report, setReport] = useState<Report | null>(null)

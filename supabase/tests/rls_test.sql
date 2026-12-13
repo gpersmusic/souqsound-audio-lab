@@ -16,25 +16,48 @@ insert into audiolab.audio_files (id, owner_id, project_id, role, storage_key, o
   values ('20000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-00000000000b', '10000000-0000-0000-0000-00000000000b', 'original', 'k/b', 'b.wav', 100);
 insert into audiolab.analysis_reports (owner_id, audio_file_id, schema_version, dsp_version, settings_hash, report)
   values ('00000000-0000-0000-0000-00000000000b', '20000000-0000-0000-0000-00000000000b', 1, '0.1.0', 'x', '{}');
+-- and A's project and mastering profile (since 0009 the browser only reads)
+insert into audiolab.projects (id, owner_id, name) values ('10000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000a', 'A project');
+insert into audiolab.mastering_profiles (owner_id, name, target_lufs, ceiling_dbtp)
+  values ('00000000-0000-0000-0000-00000000000a', 'A profile', -12, -1);
 reset role;
 
 -- user A
 set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 
-insert into audiolab.projects (id, name) values ('10000000-0000-0000-0000-00000000000a', 'A project');
 do $$ begin
   assert (select count(*) from audiolab.projects) = 1, 'A sees projects that are not hers';
   assert (select count(*) from audiolab.audio_files) = 0, 'A sees B audio files';
   assert (select count(*) from audiolab.analysis_reports) = 0, 'A sees B reports';
   assert (select count(*) from audiolab.users) = 1, 'A sees other users';
   -- built-in profiles live in code since 0003; A sees only the profiles A saved
-  assert (select count(*) from audiolab.mastering_profiles) = 0, 'A sees profiles that are not hers';
+  assert (select count(*) from audiolab.mastering_profiles) = 1, 'A does not see exactly her own profile';
 end $$;
-insert into audiolab.mastering_profiles (owner_id, name, target_lufs, ceiling_dbtp)
-  values ('00000000-0000-0000-0000-00000000000a', 'A profile', -12, -1);
+
+-- since 0009 the browser cannot write these tables at all (the API does it)
 do $$ begin
-  assert (select count(*) from audiolab.mastering_profiles) = 1, 'A cannot see a profile A saved';
+  begin
+    insert into audiolab.projects (name) values ('direct');
+    raise exception 'FAIL: browser could insert a project';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    delete from audiolab.projects where id = '10000000-0000-0000-0000-00000000000a';
+    raise exception 'FAIL: browser could delete its project (and reset its usage by cascade)';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into audiolab.mastering_profiles (owner_id, name, target_lufs, ceiling_dbtp)
+      values ('00000000-0000-0000-0000-00000000000a', 'direct', -12, -1);
+    raise exception 'FAIL: browser could insert a mastering profile';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into audiolab.room_profiles (owner_id, name) values ('00000000-0000-0000-0000-00000000000a', 'direct');
+    raise exception 'FAIL: browser could insert a room profile';
+  exception when insufficient_privilege then null;
+  end;
 end $$;
 
 -- A cannot create a project owned by B
@@ -68,13 +91,12 @@ do $$ begin
     insert into audiolab.processing_chains (project_id, source_file_id) values
       ('10000000-0000-0000-0000-00000000000a', '20000000-0000-0000-0000-00000000000b');
     raise exception 'FAIL: attached another user''s file';
-  exception when foreign_key_violation then null;
+  exception when insufficient_privilege or foreign_key_violation then null;
   end;
 end $$;
 
 -- A cannot update or delete B's project (silently affects 0 rows)
 update audiolab.projects set name = 'hacked' where id = '10000000-0000-0000-0000-00000000000b';
-delete from audiolab.projects where id = '10000000-0000-0000-0000-00000000000b';
 reset role;
 do $$ begin
   assert (select name from audiolab.projects where id = '10000000-0000-0000-0000-00000000000b') = 'B project',

@@ -1,4 +1,5 @@
 'use client'
+import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import { Card, CardHeader } from '@/components/ui/card'
@@ -12,7 +13,8 @@ import { fmtBytes, fmtDuration } from '@/lib/utils'
 
 type Row = AudioFile & { processing_jobs: Job[] }
 
-export default function ProjectPage({ params }: { params: { id: string } }) {
+export default function ProjectPage() {
+  const params = useParams<{ id: string }>()
   const t = useT()
   const [project, setProject] = useState<Project | null>(null)
   const [files, setFiles] = useState<Row[]>([])

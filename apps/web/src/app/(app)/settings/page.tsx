@@ -4,8 +4,8 @@ import { getT } from '@/lib/i18n/server'
 import { createClient } from '@/lib/supabase/server'
 
 export default async function Settings() {
-  const t = getT()
-  const supabase = createClient()
+  const t = await getT()
+  const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   const { data: profile } = await supabase.from('users').select('display_name').maybeSingle()
   return (

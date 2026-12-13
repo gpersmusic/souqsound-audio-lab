@@ -310,7 +310,13 @@ def handle_event(event: dict) -> str:
         return "duplicate"
     obj = (event.get("data") or {}).get("object") or {}
     user_id = None
-    if typ in ("customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted"):
+    if typ in ("customer.subscription.created", "customer.subscription.updated"):
+        # Stripe does not deliver events in order: an old "updated" (active) may arrive after the
+        # cancellation. The subscription is therefore read again from Stripe, which is always current.
+        if not obj.get("id"):
+            raise BillingError(400, "bad_event", "Subscription without id.")
+        user_id = _apply_subscription(_stripe("GET", f"/subscriptions/{obj['id']}"))
+    elif typ == "customer.subscription.deleted":  # final: a deleted subscription never comes back
         user_id = _apply_subscription(obj)
     elif typ in ("checkout.session.completed", "checkout.session.async_payment_succeeded") and obj.get("mode") == "payment" \
             and (obj.get("metadata") or {}).get("kind") == "plugin_purchase":

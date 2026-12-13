@@ -1,4 +1,5 @@
 'use client'
+import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import { RecommendationList } from '@/components/doctor/recommendations'
@@ -20,7 +21,8 @@ import { fmtDuration } from '@/lib/utils'
 
 type ReportRow = { id: string; report: Report; diagnosis: Diagnosis | null; created_at: string }
 
-export default function FilePage({ params }: { params: { id: string } }) {
+export default function FilePage() {
+  const params = useParams<{ id: string }>()
   const { t, dateTime } = useI18n()
   const [file, setFile] = useState<AudioFile | null>(null)
   const [row, setRow] = useState<ReportRow | null>(null)

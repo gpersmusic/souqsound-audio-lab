@@ -39,6 +39,20 @@ def client_as():
     app.dependency_overrides.clear()
 
 
+@pytest.fixture(autouse=True)
+def _fresh_rate_limits():
+    """Each test starts with empty rate-limit counters (they live in Redis)."""
+    from souqlab_server import ratelimit
+
+    def clear():
+        r = ratelimit._redis()
+        for k in r.scan_iter("rl:*"):
+            r.delete(k)
+    clear()
+    yield
+    clear()
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _close_pool():
     yield

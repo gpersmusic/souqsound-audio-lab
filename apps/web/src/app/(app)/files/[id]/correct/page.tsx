@@ -1,4 +1,5 @@
 'use client'
+import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ABPlayer } from '@/components/correct/ab-player'
@@ -42,7 +43,8 @@ function usePoll(job: Job | null, onDone: (j: Job) => void) {
   return state
 }
 
-export default function CorrectPage({ params }: { params: { id: string } }) {
+export default function CorrectPage() {
+  const params = useParams<{ id: string }>()
   const { t } = useI18n()
   const [file, setFile] = useState<AudioFile | null>(null)
   const [recs, setRecs] = useState<Recommendation[]>([])
