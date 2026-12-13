@@ -807,4 +807,6 @@ export const ar: Record<string, string> = {
   "Signed in {date} · last check {last}": "رُبط في {date} · آخر تحقق {last}",
   "Removing…": "جارٍ الإزالة…",
   "{n} of {max} computers. A removed computer stops working at its next check (within a day when it is online).": "{n} من {max} حواسيب. يتوقف الحاسوب المُزال عن العمل عند تحققه التالي (خلال يوم إن كان متصلًا).",
+  "{n} days free for new accounts, then the price above. Cancel anytime during the trial.": "{n} أيام مجانية للحسابات الجديدة، ثم السعر أعلاه. يمكنك الإلغاء في أي وقت خلال الفترة التجريبية.",
+  "Try it free for {n} days": "جرّبه مجانًا لمدة {n} أيام",
 }

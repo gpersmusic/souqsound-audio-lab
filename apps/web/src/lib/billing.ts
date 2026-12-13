@@ -16,6 +16,8 @@ export type Plan = {
   processing: number | null; exports: number | null; scope: 'month' | 'total'
   export_formats: string[] | null; download_processed: boolean; corrections: boolean
   storage_gb: number; featured: boolean; priority: boolean
+  /** free trial in days for accounts that never held a subscription; 0 = none */
+  trial_days: number
 }
 export type Pending = { plan: Exclude<PlanId, 'free'>; interval: Interval; member_code?: string }
 

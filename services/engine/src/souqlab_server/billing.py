@@ -20,17 +20,18 @@ from .config import get_settings
 
 STRIPE_API = os.environ.get("STRIPE_API_BASE", "https://api.stripe.com/v1")  # overridable for local tests
 
-# prices in euro cents, VAT included. The three subscriptions follow the same tiers, prices and
-# contents as Masterchannel (Artist, Professional, Partner), in euros.
+# prices in euro cents, VAT included. Prices only apply to new checkouts: each subscription carries
+# its own price in Stripe, so existing subscribers keep what they pay (December 2026: Artist 25 -> 15 EUR,
+# Professional 29 -> 35 EUR a month; yearly is 40 % off twelve months).
 # processing/exports: None means unlimited. "scope": "total" counts since the account was created,
 # "month" counts since the first of the month.
 PLANS: dict[str, dict] = {
     "free": {"name": "Découverte", "month": 0, "year": 0, "processing": 1, "exports": None, "scope": "total",
              "export_formats": ["mp3_320"], "download_processed": False, "corrections": True, "storage_gb": 1},
-    "artist": {"name": "Artist", "month": 2500, "year": 18000, "processing": None, "exports": None,
+    "artist": {"name": "Artist", "month": 1500, "year": 10800, "processing": None, "exports": None,
                "export_formats": ["wav16", "mp3_320"], "download_processed": True, "corrections": False,
                "storage_gb": 20},
-    "professional": {"name": "Professional", "month": 2900, "year": 22800, "processing": None, "exports": None,
+    "professional": {"name": "Professional", "month": 3500, "year": 25200, "processing": None, "exports": None,
                      "export_formats": None, "download_processed": True, "corrections": True, "storage_gb": 50,
                      "featured": True},
     "partner": {"name": "Partner", "month": 9900, "year": 94800, "processing": None, "exports": None,
@@ -50,6 +51,8 @@ PLANS: dict[str, dict] = {
 FOR_SALE = ("artist", "professional", "partner")
 PAID = FOR_SALE + ("member", "standard", "studio")  # plans a Stripe subscription can hold
 ACTIVE_STATUSES = ("active", "trialing", "past_due")  # past_due keeps access while Stripe retries the card
+# free trial in days, granted once per account (never to anyone who has already held a subscription)
+TRIAL_DAYS = {"professional": 7}
 SOUQSOUND_DISCOUNT_PCT = 20  # Souqsound clients (valid member code): -20 % on every paid plan
 
 
@@ -73,7 +76,8 @@ def public_plans() -> list[dict]:
              "processing": v["processing"], "exports": v["exports"], "scope": v.get("scope", "month"),
              "export_formats": v["export_formats"], "download_processed": v["download_processed"],
              "corrections": v.get("corrections", True), "storage_gb": v["storage_gb"],
-             "featured": bool(v.get("featured")), "priority": bool(v.get("priority"))}
+             "featured": bool(v.get("featured")), "priority": bool(v.get("priority")),
+             "trial_days": TRIAL_DAYS.get(k, 0)}
             for k, v in PLANS.items() if not v.get("hidden")]
 
 
@@ -226,7 +230,8 @@ def checkout(user, plan: str, interval: str, member_code: str | None) -> str:
                                                        + (f" (client Souqsound -{SOUQSOUND_DISCOUNT_PCT} %)" if souqsound else ""),
         "success_url": f"{s.app_url}/settings?billing=success",
         "cancel_url": f"{s.app_url}/?billing=cancelled#offres",
-        "allow_promotion_codes": "false",
+        # promotion codes (seasonal offers) are created in Stripe; they never stack with the client discount
+        "allow_promotion_codes": "false" if souqsound else "true",
         # Invoice details: the buyer's billing address (and VAT number for businesses)
         # is collected and saved on the customer, so each invoice is complete.
         "billing_address_collection": "required",
@@ -234,12 +239,22 @@ def checkout(user, plan: str, interval: str, member_code: str | None) -> str:
         "customer_update[address]": "auto",
         "customer_update[name]": "auto",
     }
+    trial = TRIAL_DAYS.get(plan, 0)
+    if trial and trial_available(user.id):
+        data["subscription_data[trial_period_days]"] = str(trial)
+        meta["trial"] = "1"
     if s.vat_france:  # French VAT 20 % for buyers with a French billing address only (prices stay TTC)
         data["line_items[0][dynamic_tax_rates][0]"] = _vat_fr_rate()
     for k, v in meta.items():
         data[f"metadata[{k}]"] = v
         data[f"subscription_data[metadata][{k}]"] = v
     return _stripe("POST", "/checkout/sessions", data)["url"]
+
+
+def trial_available(user_id) -> bool:
+    """A trial is for accounts that have never held a subscription (trial or paid)."""
+    row = db.one("select trial_used, plan_status from audiolab.users where id = %s", (user_id,))
+    return bool(row) and not row["trial_used"] and row["plan_status"] is None
 
 
 def portal(user) -> str:
@@ -290,7 +305,7 @@ def _apply_subscription(sub: dict) -> str | None:
     interval = meta.get("interval") if meta.get("interval") in ("month", "year") else None
     if status in ACTIVE_STATUSES and plan:
         db.execute("""update audiolab.users set plan = %s, plan_interval = %s, plan_status = %s,
-                      current_period_end = %s, stripe_subscription_id = %s,
+                      current_period_end = %s, stripe_subscription_id = %s, trial_used = true,
                       stripe_customer_id = coalesce(stripe_customer_id, %s), updated_at = now() where id = %s""",
                    (plan, interval, status, _period_end(sub), sub.get("id"), sub.get("customer"), user_id))
     else:  # canceled, unpaid, incomplete_expired...: back to free
