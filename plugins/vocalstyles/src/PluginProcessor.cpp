@@ -76,6 +76,11 @@ souq::VocalSettings VocalProcessor::settings() const {
 void VocalProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     chain_.prepare(sampleRate);
     chain_.set(settings());
+    {
+        const juce::SpinLock::ScopedLockType lock(analyzerLock_);
+        analyzer_.prepare(sampleRate);
+    }
+    mono_.assign(static_cast<size_t>(samplesPerBlock), 0.0);
     setLatencySamples(chain_.latencySamples());
     in_.setSize(2, samplesPerBlock);
     out_.setSize(2, samplesPerBlock);
@@ -97,6 +102,19 @@ void VocalProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
         for (int i = 0; i < n; ++i) dst[i] = src[i];
     }
     const double* in[2] = {in_.getReadPointer(0), in_.getReadPointer(inCh > 1 ? 1 : 0)};
+    if (learning.load()) {
+        const juce::SpinLock::ScopedTryLockType lock(analyzerLock_);
+        if (lock.isLocked()) {
+            for (int done = 0; done < n;) {  // the dry voice, before any processing
+                const int m = juce::jmin(n - done, static_cast<int>(mono_.size()));
+                if (m <= 0) break;
+                for (int i = 0; i < m; ++i) mono_[static_cast<size_t>(i)] = 0.5 * (in[0][done + i] + in[1][done + i]);
+                analyzer_.push(mono_.data(), m);
+                done += m;
+            }
+            learnProgress = static_cast<float>(analyzer_.progress());
+        }
+    }
     chain_.process(in, inCh, out_.getWritePointer(0), out_.getWritePointer(1), n);
     for (int c = 0; c < juce::jmin(2, buffer.getNumChannels()); ++c) {
         float* dst = buffer.getWritePointer(c);
@@ -115,6 +133,32 @@ void VocalProcessor::parameterChanged(const juce::String& id, float value) {
     triggerAsyncUpdate();
 }
 
+void VocalProcessor::startLearn() {
+    {
+        const juce::SpinLock::ScopedLockType lock(analyzerLock_);
+        analyzer_.reset();
+    }
+    learnProgress = 0.0f;
+    learning = true;
+}
+
+void VocalProcessor::finishLearn() {
+    learning = false;
+    const juce::SpinLock::ScopedLockType lock(analyzerLock_);
+    profile = analyzer_.result();
+}
+
+void VocalProcessor::applySuggestion(int style) {
+    style = juce::jlimit(0, 6, style);
+    pendingAdjust_ = profile.settingsFor(style);
+    auto* p = params.getParameter("style");
+    if (static_cast<int>(params.getRawParameterValue("style")->load()) == style) {
+        applyStyle(style);  // same style again: no parameter change to wait for
+    } else {
+        p->setValueNotifyingHost(p->convertTo0to1(static_cast<float>(style)));
+    }
+}
+
 void VocalProcessor::applyStyle(int index) {
     const auto& s = souq::kVocalStyles[static_cast<size_t>(juce::jlimit(0, 6, index))];
     auto set = [this](const char* id, double v) {
@@ -128,6 +172,15 @@ void VocalProcessor::applyStyle(int index) {
     set("warmth", s.warmth * 100);
     set("deess", s.deess * 100);
     set("scale", static_cast<int>(s.scale));
+    if (pendingAdjust_ && pendingAdjust_->style == index) {  // what Learn heard in the voice
+        const auto& a = *pendingAdjust_;
+        set("key", a.key);
+        set("scale", static_cast<int>(a.scale));
+        set("tune", a.tune * 100);
+        set("deess", a.deess * 100);
+        set("warmth", a.warmth * 100);
+    }
+    pendingAdjust_.reset();
 }
 
 int VocalProcessor::getCurrentProgram() { return static_cast<int>(params.getRawParameterValue("style")->load()); }

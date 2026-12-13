@@ -6,6 +6,8 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <optional>
+
 #include "SouqLicense.h"
 
 #include "souq/vocal.h"
@@ -47,6 +49,14 @@ public:
 
     std::atomic<float> detectedHz{0.0f}, targetMidi{0.0f}, cents{0.0f}, bpm{120.0f};
 
+    // Learn: listens to the voice, then proposes the styles that suit it (message thread)
+    void startLearn();
+    void finishLearn();                 // analyses what was heard so far
+    void applySuggestion(int style);    // the style, with the key and settings learnt from the voice
+    std::atomic<bool> learning{false};
+    std::atomic<float> learnProgress{0.0f};
+    souq::VocalProfile profile;         // the last analysis (valid == false before)
+
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout layout();
     void parameterChanged(const juce::String& id, float value) override;
@@ -55,6 +65,10 @@ private:
     souq::VocalSettings settings() const;
 
     souq::VocalChain chain_;
+    souq::VocalAnalyzer analyzer_;
+    juce::SpinLock analyzerLock_;
+    std::vector<double> mono_;
+    std::optional<souq::VocalSettings> pendingAdjust_;  // applied right after the style's own values
     juce::AudioBuffer<double> in_, out_;
     bool loadingState_ = false;
 };

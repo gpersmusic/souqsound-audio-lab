@@ -301,8 +301,9 @@ public:
     void drawButtonText(juce::Graphics& g, juce::TextButton& b, bool, bool) override {
         const bool primary = b.getToggleState() || b.getProperties()["primary"];
         g.setColour(primary ? juce::Colour(0xff07100c) : (b.isEnabled() ? kText : kFaint));
-        g.setFont(juce::FontOptions(14.0f, juce::Font::bold));
-        g.drawFittedText(b.getButtonText(), b.getLocalBounds().reduced(12, 0), juce::Justification::centred, 1);
+        const bool compact = b.getProperties()["compact"];  // small pills in a dense row
+        g.setFont(juce::FontOptions(compact ? 12.5f : 14.0f, juce::Font::bold));
+        g.drawFittedText(b.getButtonText(), b.getLocalBounds().reduced(compact ? 6 : 12, 0), juce::Justification::centred, 1);
     }
 
     void drawComboBox(juce::Graphics& g, int w, int h, bool, int, int, int, int, juce::ComboBox&) override {

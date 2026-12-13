@@ -382,3 +382,49 @@ def test_every_style_is_stable(tmp_path, style):
     assert np.isfinite(y).all()
     assert np.max(np.abs(y)) < 4.0
     assert np.sqrt(np.mean(y[:48000] ** 2)) > 0.05
+
+
+# ------------------------------------------------------------------ Vocal Styles: Learn
+def melody(midis, note_seconds, sr=48000, vibrato_cents=15.0, detune_cents=0.0, seed=0, gap=0.04):
+    """A sung-like line: harmonic notes with vibrato and short gaps between them."""
+    rng = np.random.default_rng(seed)
+    out = []
+    for m in midis:
+        n = int(sr * note_seconds)
+        t = np.arange(n) / sr
+        cents = detune_cents * rng.uniform(-1, 1) + vibrato_cents * np.sin(2 * np.pi * 5.5 * t)
+        f = 440 * 2 ** ((m - 69 + cents / 100) / 12)
+        ph = 2 * np.pi * np.cumsum(f) / sr
+        env = np.minimum(1, np.minimum(t / 0.02, (t[-1] - t) / 0.03 + 1e-9))
+        out += [env * (0.3 * np.sin(ph) + 0.15 * np.sin(2 * ph + 0.3) + 0.08 * np.sin(3 * ph + 1)), np.zeros(int(sr * gap))]
+    return np.concatenate(out)
+
+
+def learn(tmp: Path, x: np.ndarray, sr=48000) -> dict:
+    return json.loads(run(tmp, ["voicelearn", str(write(tmp, x, "l.f64")), str(sr)]))
+
+
+A_MINOR = [57, 60, 64, 62, 60, 59, 57, 64, 65, 64, 62, 60, 57, 55, 57, 64, 69, 67, 65, 64]
+D_MAJOR = [62, 66, 69, 74, 73, 71, 69, 66, 67, 69, 71, 69, 66, 64, 62, 66, 69, 66, 64, 62]
+D_HIJAZ = [62, 63, 66, 67, 69, 67, 66, 63, 62, 63, 66, 69, 70, 69, 67, 66, 63, 62, 66, 63]  # D Eb F# G A Bb C
+
+
+@pytest.mark.parametrize("notes,key,scale", [(A_MINOR, 9, 2), (D_MAJOR, 2, 1), (D_HIJAZ, 2, 4)])
+def test_learn_finds_key_and_scale(tmp_path, notes, key, scale):
+    r = learn(tmp_path, melody(notes * 2, 0.45))
+    assert r["valid"] and r["key"] == key and r["scale"] == scale, r
+    assert min(notes) - 1 <= r["low"] <= min(notes) + 3 and max(notes) - 3 <= r["high"] <= max(notes) + 1
+
+
+def test_learn_sung_versus_rapped(tmp_path):
+    sung = learn(tmp_path, melody(D_MAJOR * 2, 0.8))
+    rapped = learn(tmp_path, melody([57, 57, 60, 57, 55, 57, 60, 57] * 12, 0.12, vibrato_cents=5, detune_cents=35))
+    assert sung["sustain"] > 0.5 and rapped["sustain"] < 0.2
+    assert rapped["drift"] > sung["drift"]
+    assert sung["best"][0] == 4                  # Gospel Bright for a long, major, in-tune line
+    assert 6 not in rapped["best"][:1]
+    assert learn(tmp_path, melody(D_HIJAZ * 2, 0.45))["best"][0] == 6  # Raï Street for hijaz
+
+
+def test_learn_needs_a_voice(tmp_path):
+    assert learn(tmp_path, np.zeros(48000 * 3))["valid"] is False

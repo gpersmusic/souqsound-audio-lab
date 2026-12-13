@@ -470,4 +470,166 @@ void VocalChain::process(const double* const* in, int inChannels, double* outL, 
     }
 }
 
+// ================================================================= learn
+void VocalAnalyzer::prepare(double sampleRate) {
+    sampleRate_ = sampleRate;
+    detector_.prepare(sampleRate);
+    const int decim = std::max(1, static_cast<int>(std::lround(sampleRate / 12000.0)));
+    hopSeconds_ = 64.0 * decim / sampleRate;
+    midis_.assign(static_cast<size_t>(120.0 / hopSeconds_), 0.0f);  // two minutes of voiced pitch
+    auto mid = butterworth(PassKind::highpass, 300.0, 2, sampleRate);
+    auto midLp = butterworth(PassKind::lowpass, 3000.0, 2, sampleRate);
+    mid.insert(mid.end(), midLp.begin(), midLp.end());
+    midBand_.setSections(mid);
+    highBand_.setSections(butterworth(PassKind::highpass, 5000.0, 4, sampleRate));
+    envCoef_ = std::exp(-1.0 / (0.01 * sampleRate));
+    reset();
+}
+
+void VocalAnalyzer::reset() {
+    detector_.reset();
+    chroma_.fill(0.0);
+    nMidis_ = 0;
+    voicedHops_ = segments_ = 0;
+    segNote_ = -100.0;
+    driftSum_ = midE_ = highE_ = envHigh_ = envMid_ = 0.0;
+    sibSamples_ = loudSamples_ = 0;
+    midBand_.reset();
+    highBand_.reset();
+}
+
+void VocalAnalyzer::notePitch(double hz, double clarity) {
+    if (hz <= 0.0 || clarity < 0.75) return;
+    const double m = hzToMidi(hz);
+    if (m < 30.0 || m > 96.0) return;
+    ++voicedHops_;
+    const double nearest = std::round(m);
+    driftSum_ += std::abs(m - nearest) * 100.0;
+    chroma_[static_cast<size_t>((static_cast<int>(nearest) % 12 + 12) % 12)] += clarity;
+    if (nMidis_ < midis_.size()) midis_[nMidis_++] = static_cast<float>(m);
+    if (std::abs(m - segNote_) > 0.7) {  // a new note
+        ++segments_;
+        segNote_ = m;
+    } else {
+        segNote_ = 0.9 * segNote_ + 0.1 * m;
+    }
+}
+
+void VocalAnalyzer::push(const double* mono, int frames) {
+    for (int i = 0; i < frames; ++i) {
+        const double x = mono[i];
+        if (detector_.push(x)) notePitch(detector_.frequencyHz(), detector_.clarity());
+        const double mb = midBand_.process(x), hb = highBand_.process(x);
+        envMid_ = envCoef_ * envMid_ + (1.0 - envCoef_) * mb * mb;
+        envHigh_ = envCoef_ * envHigh_ + (1.0 - envCoef_) * hb * hb;
+        if (envMid_ + envHigh_ > 1e-6) {  // above about -60 dBFS: the voice, not the room
+            ++loudSamples_;
+            midE_ += mb * mb;
+            highE_ += hb * hb;
+            if (envHigh_ > 0.5 * envMid_) ++sibSamples_;
+        }
+    }
+}
+
+namespace {
+// Krumhansl-Kessler key profiles; harmonic minor raises the 7th; hijaz: 1 b2 3 4 5 b6 b7
+constexpr std::array<double, 12> kMajor{{6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88}};
+constexpr std::array<double, 12> kMinor{{6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17}};
+constexpr std::array<double, 12> kHarmonicMinor{{6.33, 2.40, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.40, 2.40, 4.40}};
+constexpr std::array<double, 12> kHijaz{{6.30, 4.60, 1.80, 1.80, 4.80, 3.60, 1.80, 5.00, 4.10, 1.80, 3.40, 1.80}};
+
+double correlation(const std::array<double, 12>& h, const std::array<double, 12>& p, int key) {
+    double mh = 0, mp = 0;
+    for (int i = 0; i < 12; ++i) { mh += h[static_cast<size_t>((key + i) % 12)]; mp += p[static_cast<size_t>(i)]; }
+    mh /= 12; mp /= 12;
+    double num = 0, dh = 0, dp = 0;
+    for (int i = 0; i < 12; ++i) {
+        const double a = h[static_cast<size_t>((key + i) % 12)] - mh, b = p[static_cast<size_t>(i)] - mp;
+        num += a * b; dh += a * a; dp += b * b;
+    }
+    return dh > 0 && dp > 0 ? num / std::sqrt(dh * dp) : 0.0;
+}
+double clamp01(double v) { return std::clamp(v, 0.0, 1.0); }
+}  // namespace
+
+VocalProfile VocalAnalyzer::result() const {
+    VocalProfile p;
+    p.voicedSeconds = voicedSeconds();
+    if (voicedHops_ < 50) return p;
+    p.valid = true;
+
+    // key and scale
+    struct Cand { const std::array<double, 12>* prof; Scale scale; double bias; };
+    const Cand cands[] = {{&kMajor, Scale::major, 0.0}, {&kMinor, Scale::minor, 0.0},
+                          {&kHarmonicMinor, Scale::harmonicMinor, -0.02}, {&kHijaz, Scale::hijaz, -0.01}};
+    double best = -2, second = -2;
+    for (const auto& c : cands)
+        for (int k = 0; k < 12; ++k) {
+            const double r = correlation(chroma_, *c.prof, k) + c.bias;
+            if (r > best) { second = best; best = r; p.key = k; p.scale = c.scale; }
+            else if (r > second) second = r;
+        }
+    p.keyConfidence = clamp01((best - second) * 5.0 + 0.5 * clamp01(best));
+    // few distinct notes (a rapped or chanted take): the minor pentatonic of that key
+    double total = 0;
+    for (double v : chroma_) total += v;
+    int used = 0;
+    for (double v : chroma_) used += v > 0.02 * total ? 1 : 0;
+    if (used <= 5 && p.scale != Scale::hijaz) {
+        if (p.scale == Scale::major) p.key = (p.key + 9) % 12;  // its relative minor
+        p.scale = Scale::minorPentatonic;
+    }
+
+    // range
+    std::vector<float> m(midis_.begin(), midis_.begin() + static_cast<long>(nMidis_));
+    std::sort(m.begin(), m.end());
+    p.lowMidi = m[m.size() * 5 / 100];
+    p.highMidi = m[std::min(m.size() - 1, m.size() * 95 / 100)];
+
+    p.sustainSeconds = segments_ > 0 ? voicedHops_ * hopSeconds_ / static_cast<double>(segments_) : 0.0;
+    p.driftCents = driftSum_ / static_cast<double>(voicedHops_);
+    const double ratioDb = 10.0 * std::log10((highE_ + 1e-12) / (midE_ + 1e-12));  // about -30 dark .. -10 bright
+    p.brightness = clamp01((ratioDb + 30.0) / 20.0);
+    p.sibilance = loudSamples_ > 0 ? clamp01(static_cast<double>(sibSamples_) / static_cast<double>(loudSamples_) * 8.0) : 0.0;
+
+    // how well each style fits
+    const double sung = clamp01((p.sustainSeconds - 0.12) / 0.4);       // 0 rapped .. 1 long sung notes
+    const double range = clamp01((p.highMidi - p.lowMidi) / 14.0);       // up to an octave and more
+    const double drift = clamp01((p.driftCents - 8.0) / 25.0);           // how much tuning would help
+    const bool minorish = p.scale == Scale::minor || p.scale == Scale::harmonicMinor || p.scale == Scale::minorPentatonic;
+    const double minor = minorish ? 1.0 : 0.0, major = p.scale == Scale::major ? 1.0 : 0.0;
+    const double hijaz = p.scale == Scale::hijaz ? 1.0 : 0.0;
+    const double dark = 1.0 - p.brightness;
+    auto& s = p.styleMatch;
+    s[0] = 0.35 * minor + 0.30 * (1.0 - std::abs(sung - 0.6) * 1.6) + 0.20 * dark + 0.15 * drift;            // Neon Night
+    s[1] = 0.25 * minor + 0.40 * (1.0 - std::abs(sung - 0.35) * 2.0) + 0.20 * drift + 0.15 * (1.0 - range);  // Melodic Glide
+    s[2] = 0.45 * (1.0 - sung) + 0.25 * p.brightness + 0.15 * minor + 0.15 * (1.0 - range);                  // Ad-lib Triplets
+    s[3] = 0.40 * drift + 0.35 * (1.0 - sung) + 0.25 * minor;                                                // Wild Pitch
+    s[4] = 0.40 * major + 0.30 * sung + 0.20 * range + 0.10 * (1.0 - drift);                                  // Gospel Bright
+    s[5] = 0.30 * minor + 0.35 * sung + 0.20 * dark + 0.15 * range;                                          // Late Night R&B
+    s[6] = 0.70 * hijaz + 0.15 * sung + 0.15 * minor;                                                        // Raï Street
+    for (auto& v : s) v = clamp01(v);
+    std::array<int, 7> order{{0, 1, 2, 3, 4, 5, 6}};
+    std::sort(order.begin(), order.end(), [&](int a, int b) { return s[static_cast<size_t>(a)] > s[static_cast<size_t>(b)]; });
+    p.best = {{order[0], order[1], order[2]}};
+    return p;
+}
+
+VocalSettings VocalProfile::settingsFor(int style) const {
+    const auto& st = kVocalStyles[static_cast<size_t>(std::clamp(style, 0, 6))];
+    VocalSettings v;
+    v.style = style;
+    v.tune = st.tune; v.doubles = st.doubles; v.delay = st.delay; v.space = st.space; v.warmth = st.warmth; v.deess = st.deess;
+    v.key = key;
+    v.scale = scale;
+    if (st.scale == Scale::hijaz && scale != Scale::hijaz) v.scale = Scale::minor;  // the style's colour, in the voice's key
+    if (st.scale == Scale::minorPentatonic && (scale == Scale::minor || scale == Scale::harmonicMinor)) v.scale = Scale::minorPentatonic;
+    if (!valid) return v;
+    // a voice that drifts gets a firmer correction; a bright or hissy one more de-essing and warmth
+    v.tune = std::clamp(st.tune + 0.25 * clamp01((driftCents - 12.0) / 20.0), 0.0, 1.0);
+    v.deess = std::clamp(st.deess + 0.35 * sibilance, 0.0, 1.0);
+    v.warmth = std::clamp(st.warmth + 0.2 * (brightness - 0.5), 0.0, 1.0);
+    return v;
+}
+
 } // namespace souq
