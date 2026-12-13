@@ -54,7 +54,7 @@ export const PLUGIN_INFO: Record<PluginId, {
     tagline: tk('Plucked strings'),
     blurb: tk('Oud, qanun, saz and guitar by physical modelling: plucked strings and a wooden body, in quarter tones.'),
     features: [tk('Oud, qanun, saz and nylon guitar'), tk('Physical modelling: every note is played, not replayed'), tk('Maqam tuning with quarter tones'), tk('Tremolo picking for the qanun and the oud')] },
-  chop: { name: 'SouqSound Chop', short: 'Chop', category: 'instrument', ready: false,
+  chop: { name: 'SouqSound Chop', short: 'Chop', category: 'instrument', ready: true,
     tagline: tk('Chromatic sampler'),
     blurb: tk('Drop in a sound, a voice or an instrument: it is cut into slices and played across the whole keyboard, in tune.'),
     features: [tk('Drag and drop any audio file'), tk('Automatic slicing on the attacks'), tk('Played chromatically with the formants kept'), tk('Reverse, stretch and filter per slice')] },

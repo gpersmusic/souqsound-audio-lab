@@ -17,6 +17,9 @@
 //   souq_dsp_cli keysseq <out> <sr> <preset> <total_s> <start:note:len,...>  -> a phrase with a preset (stereo)
 //   souq_dsp_cli strings <out> <sr> <model> <maqam> <tonic> <notes,comma> <held_s> <total_s> [<tone> <tremolo>]
 //   souq_dsp_cli stringsseq <out> <sr> <preset> <total_s> <start:note:len,...>
+//   souq_dsp_cli chop <in.f64> <in_sr> <ch> <out> <sr> <mode> <formant> <slicing> <sensitivity> <total_s> <start:note:len,...>
+//        [<slice> <reverse> <semitones> <stretch> <filter> [<maqam> <tonic>]]   (stereo; JSON with the slice starts)
+//   souq_dsp_cli chopdemo <out> <sr>                      -> the sampler's built-in sound (stereo)
 //   souq_dsp_cli beats <out> <sr> <preset> <bpm> <seconds> [<groove> <swing> <humanize>]
 //     (the preset's groove playing from bar 1; stereo; JSON with the step count fired)
 //   souq_dsp_cli beatseq <out> <sr> <preset> <seconds> <time:note:velocity,...> [<maqam> <tonic> <tune> <decay>]
@@ -43,6 +46,7 @@
 #include "souq/room_correction.h"
 #include "souq/vocal.h"
 #include "souq/beats.h"
+#include "souq/chop.h"
 #include "souq/keys.h"
 #include "souq/strings.h"
 #include "souq/maqam.h"
@@ -319,6 +323,86 @@ int main(int argc, char** argv) {
             for (size_t i = 0; i < static_cast<size_t>(total); ++i) { y[2 * i] = l[i]; y[2 * i + 1] = r[i]; }
             writeRaw(argv[2], y);
             std::cout << "{\"active\":" << e.activeVoices() << ",\"steps\":" << steps << "}\n";
+            return 0;
+        }
+        if (cmd == "chopdemo") {
+            const double sr = std::atof(argv[3]);
+            std::vector<float> l, r;
+            chopDemoSound(sr, l, r);
+            std::vector<double> y(l.size() * 2);
+            for (size_t i = 0; i < l.size(); ++i) { y[2 * i] = l[i]; y[2 * i + 1] = r[i]; }
+            writeRaw(argv[2], y);
+            return 0;
+        }
+        if (cmd == "chop") {
+            const auto x = readRaw(argv[2]);
+            const double inSr = std::atof(argv[3]);
+            const int ch = std::atoi(argv[4]);
+            const double sr = std::atof(argv[6]);
+            const size_t frames = x.size() / static_cast<size_t>(ch);
+            std::vector<float> l(frames), r(frames);
+            for (size_t i = 0; i < frames; ++i) {
+                l[i] = static_cast<float>(x[i * ch]);
+                r[i] = static_cast<float>(x[i * ch + (ch > 1 ? 1 : 0)]);
+            }
+            ChopEngine e;
+            e.prepare(sr);
+            e.setSample(l.data(), r.data(), static_cast<int>(frames), inSr);
+            e.slice(static_cast<ChopSlicing>(std::atoi(argv[9])), std::atof(argv[10]));
+            ChopParams cp;
+            cp.mode = static_cast<ChopMode>(std::atoi(argv[7]));
+            cp.formant = std::atoi(argv[8]) != 0;
+            cp.volumeDb = 0.0;
+            cp.release = 0.1;
+            if (argc > 19) {
+                cp.maqam = static_cast<Maqam>(std::atoi(argv[18]));
+                cp.tonic = std::atoi(argv[19]);
+            }
+            e.set(cp);
+            if (argc > 17) {
+                const int k = std::atoi(argv[13]);
+                if (k >= 0 && k < e.sliceCount()) {
+                    ChopSlice sl = e.sliceAt(k);
+                    sl.reverse = std::atoi(argv[14]) != 0;
+                    sl.semitones = std::atof(argv[15]);
+                    sl.stretch = std::atof(argv[16]);
+                    sl.filter = std::atof(argv[17]);
+                    e.setSlice(k, sl);
+                }
+            }
+            const int total = static_cast<int>(std::atof(argv[11]) * sr);
+            struct Ev { int at; int note; bool on; };
+            std::vector<Ev> ev;
+            std::stringstream ss(argv[12]);
+            for (std::string t; std::getline(ss, t, ',');) {
+                double a = 0, len = 0;
+                int note = 0;
+                if (std::sscanf(t.c_str(), "%lf:%d:%lf", &a, &note, &len) == 3) {
+                    ev.push_back({static_cast<int>(a * sr), note, true});
+                    ev.push_back({static_cast<int>((a + len) * sr), note, false});
+                }
+            }
+            std::sort(ev.begin(), ev.end(), [](const Ev& p, const Ev& q) { return p.at < q.at || (p.at == q.at && !p.on && q.on); });
+            std::vector<float> ol(static_cast<size_t>(total), 0.0f), orr(static_cast<size_t>(total), 0.0f);
+            int pos = 0;
+            size_t k = 0;
+            while (pos < total) {
+                while (k < ev.size() && ev[k].at <= pos) {
+                    if (ev[k].on) e.noteOn(ev[k].note, 1.0); else e.noteOff(ev[k].note);
+                    ++k;
+                }
+                int end = total;
+                if (k < ev.size()) end = std::min(end, std::max(pos + 1, ev[k].at));
+                const int len = std::min(256, end - pos);
+                e.render(ol.data() + pos, orr.data() + pos, len);
+                pos += len;
+            }
+            std::vector<double> y(static_cast<size_t>(total) * 2);
+            for (size_t i = 0; i < static_cast<size_t>(total); ++i) { y[2 * i] = ol[i]; y[2 * i + 1] = orr[i]; }
+            writeRaw(argv[5], y);
+            std::cout << "{\"active\":" << e.activeVoices() << ",\"slices\":[";
+            for (int i = 0; i < e.sliceCount(); ++i) std::cout << (i ? "," : "") << e.sliceAt(i).start;
+            std::cout << "]}\n";
             return 0;
         }
         if (cmd == "maqam") {

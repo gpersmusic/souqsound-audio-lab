@@ -260,3 +260,126 @@ def test_qanun_rings_longer_than_the_guitar(tmp_path):
         y, _ = strings(tmp_path, model, EQUAL, 0, [57], held=3.0, total=3.0)
         return np.sqrt((y[int(2.5 * SR):] ** 2).mean()) / np.sqrt((y[: SR // 2] ** 2).mean())
     assert tail(QANUN) > tail(GUITAR)
+
+
+# --- SouqSound Chop ----------------------------------------------------------------
+PADS_MODE, KEYS_MODE = 0, 1
+ONSETS, GRID4, GRID8, GRID16 = 0, 1, 2, 3
+
+
+def voiced(f0_hz: float, formant: float, seconds: float, sr: int = SR) -> np.ndarray:
+    """A vowel-like sound: a pulse train through one resonance (the formant)."""
+    n = int(seconds * sr)
+    x = np.zeros(n)
+    x[(np.arange(0, n, sr / f0_hz)).astype(int)] = 1.0
+    r, w = np.exp(-np.pi * 120 / sr), 2 * np.pi * formant / sr
+    a1, a2 = -2 * r * np.cos(w), r * r
+    y = np.zeros(n)
+    for i in range(n):
+        y[i] = x[i] - a1 * (y[i - 1] if i else 0) - a2 * (y[i - 2] if i > 1 else 0)
+    return 0.5 * y / np.abs(y).max()
+
+
+def plucks(times, seconds=2.2) -> np.ndarray:
+    n = int(seconds * SR)
+    t = np.arange(n) / SR
+    y = np.zeros(n)
+    for k, t0 in enumerate(times):
+        m = t >= t0
+        y[m] += 0.6 * np.sin(2 * np.pi * (150 + 70 * k) * (t[m] - t0)) * np.exp(-(t[m] - t0) / 0.08)
+    return y
+
+
+def chop(tmp: Path, src: np.ndarray, mode, formant, slicing, events, total, sens=0.5, edit=None):
+    inp, out = tmp / "src.f64", tmp / "chop.f64"
+    src.astype("<f8").tofile(inp)
+    extra = list(edit) if edit else []
+    j = json.loads(cli("chop", inp, SR, 1, out, SR, mode, formant, slicing, sens, total, events, *extra))
+    return np.fromfile(out, dtype="<f8").reshape(-1, 2), j
+
+
+def peak_formant(x: np.ndarray, lo=300, hi=3000) -> float:
+    """Frequency of the spectral envelope's peak (harmonics smoothed over 300 Hz)."""
+    y = x[int(0.1 * SR):int(0.6 * SR)].mean(axis=1)
+    s = np.abs(np.fft.rfft(y * np.hanning(len(y))))
+    f = np.fft.rfftfreq(len(y), 1 / SR)
+    width = int(300 / (f[1] - f[0]))
+    env = np.convolve(s, np.ones(width) / width, mode="same")
+    band = (f > lo) & (f < hi)
+    return float(f[band][np.argmax(env[band])])
+
+
+def test_chop_finds_the_attacks(tmp_path):
+    times = [0.0, 0.3, 0.55, 0.9, 1.2, 1.6]
+    _, j = chop(tmp_path, plucks(times), PADS_MODE, 1, ONSETS, "0:36:0.1", 0.2)
+    starts = np.array(j["slices"]) / SR
+    assert len(starts) == len(times)
+    assert np.abs(starts - np.array(times)).max() < 0.015
+
+
+@pytest.mark.parametrize("slicing,n", [(GRID4, 4), (GRID8, 8), (GRID16, 16)])
+def test_chop_grid_cuts_equal_parts(tmp_path, slicing, n):
+    src = plucks([0.0], seconds=1.6)
+    _, j = chop(tmp_path, src, PADS_MODE, 1, slicing, "0:36:0.1", 0.2)
+    assert j["slices"] == [len(src) * i // n for i in range(n)]
+
+
+@pytest.mark.parametrize("formant", [0, 1])
+def test_chop_pads_play_their_slice(tmp_path, formant):
+    """Pad 3 (MIDI 39) plays the fourth slice: its attack, at the slice's own pitch."""
+    times = [0.0, 0.3, 0.55, 0.9, 1.2, 1.6]
+    src = plucks(times)
+    y, j = chop(tmp_path, src, PADS_MODE, formant, ONSETS, "0.1:39:0.5", 0.8)
+    start = j["slices"][3]
+    got = y[int(0.1 * SR): int(0.1 * SR) + int(0.2 * SR)].mean(axis=1)
+    ref = src[start: start + len(got)]
+    corr = np.dot(got, ref) / np.sqrt(np.dot(got, got) * np.dot(ref, ref))
+    assert corr > 0.8
+    assert np.abs(y[int(0.75 * SR):]).max() < 1e-3  # one-shot: it ends with its slice
+    assert j["active"] == 0
+
+
+@pytest.mark.parametrize("formant", [0, 1])
+@pytest.mark.parametrize("note,maqam,tonic,expected", [(67, EQUAL, 0, 7), (60, EQUAL, 0, 0), (55, EQUAL, 0, -5), (64, RAST, 0, 3.5)])
+def test_chop_keys_play_in_tune(tmp_path, formant, note, maqam, tonic, expected):
+    """In keys mode C3 is the sound's own pitch; other keys transpose it, quarter tones included."""
+    src = voiced(220.0, 1000.0, 1.0)
+    inp, out = tmp_path / "src.f64", tmp_path / "chop.f64"
+    src.astype("<f8").tofile(inp)
+    cli("chop", inp, SR, 1, out, SR, KEYS_MODE, formant, GRID4, 0.5, 1.0, f"0:{note}:0.9", -1, 0, 0, 1, 0, maqam, tonic)
+    y = np.fromfile(out, dtype="<f8").reshape(-1, 2)
+    assert abs(cents(f0(y, 0.05, 0.2), 220.0 * 2 ** (expected / 12))) < 10
+
+
+def test_chop_keeps_the_formant_when_asked(tmp_path):
+    """Up a fifth: with formants kept the vowel's resonance stays near 1 kHz; classic moves it up."""
+    src = voiced(220.0, 1000.0, 1.0)
+    kept, _ = chop(tmp_path, src, KEYS_MODE, 1, GRID4, "0:67:0.9", 1.0)
+    tape, _ = chop(tmp_path, src, KEYS_MODE, 0, GRID4, "0:67:0.9", 1.0)
+    assert abs(peak_formant(kept) - 1000) < 150
+    assert abs(peak_formant(tape) - 1000 * 2 ** (7 / 12)) < 200
+
+
+def test_chop_reverse_and_stretch_per_slice(tmp_path):
+    times = [0.0, 0.3, 0.55, 0.9, 1.2, 1.6]
+    src = plucks(times)
+    # slice 0 reversed: its loud attack comes at the end
+    y, j = chop(tmp_path, src, PADS_MODE, 1, ONSETS, "0:36:0.5", 0.6, 0.5, (0, 1, 0, 1, 0))
+    seg = np.abs(y[: j["slices"][1]].mean(axis=1))
+    assert seg[len(seg) * 3 // 4:].max() > 3 * seg[: len(seg) // 4].max()
+    # slice 1 stretched twice as long, same pitch
+    plain, _ = chop(tmp_path, src, PADS_MODE, 1, ONSETS, "0:37:1", 1.2)
+    long, _ = chop(tmp_path, src, PADS_MODE, 1, ONSETS, "0:37:1", 1.2, 0.5, (1, 0, 0, 2, 0))
+
+    def length(x):
+        e = np.abs(x.mean(axis=1))
+        return np.nonzero(e > 1e-3)[0][-1] / SR
+    assert length(long) == pytest.approx(2 * length(plain), rel=0.1)
+
+
+def test_chop_demo_sound_is_ready(tmp_path):
+    out = tmp_path / "demo.f64"
+    cli("chopdemo", out, SR)
+    y = np.fromfile(out, dtype="<f8").reshape(-1, 2)
+    assert 4.5 < len(y) / SR < 5.5
+    assert 0.1 < np.abs(y).max() < 1.0

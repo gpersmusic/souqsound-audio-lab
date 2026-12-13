@@ -19,6 +19,7 @@ plugins/
   keys/        SouqSound Keys (instrument)
   beats/       SouqSound Beats (instrument)
   strings/     SouqSound Strings (instrument)
+  chop/        SouqSound Chop (instrument)
 ```
 
 ## Build
@@ -121,6 +122,18 @@ resonances). Oud (double courses, warm bowl), qanun (triple courses, long
 ring), saz (metallic, octave string) and nylon guitar. Tremolo re-plucks a held
 note with alternating strokes. Tests check the tuning of every model on
 quarter tones to 5 cents, levels and release, tremolo rate and brightness.
+
+**SouqSound Chop** (`dsp/chop`): a sampler. A sound (WAV, AIFF, FLAC, MP3, OGG,
+up to 60 s, dropped on the window or loaded) is cut at its attacks or into 4,
+8 or 16 equal parts; cuts can be dragged. Pads mode puts the slices on MIDI 36
+upward; keys mode plays a slice (or the whole sound) chromatically from C3,
+maqam-tuned. Each slice has its pitch, direction, stretch, filter and level.
+"Formants kept" plays with PSOLA (grains one pitch period long, laid at the new
+period), so voices keep their vowels and stretch keeps the pitch; "classic" is
+tape-style resampling. The sound and its slices are saved in the session
+(FLAC). Until a sound is loaded, a short phrase made by the Beats and Keys
+engines is there to play with. Tests check onset positions, grids, pads,
+tuning, formant position, reverse and stretch.
 
 ## Sign-in and licences
 

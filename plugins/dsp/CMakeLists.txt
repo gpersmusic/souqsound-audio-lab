@@ -1,6 +1,7 @@
 add_library(souq_dsp STATIC
     src/beats.cpp
     src/biquad.cpp
+    src/chop.cpp
     src/compressor.cpp
     src/correction_chain.cpp
     src/fft.cpp
