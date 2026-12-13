@@ -112,7 +112,7 @@ jobs:
     permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { pattern: site-package-*, merge-multiple: true, path: pkg }
       - name: Encrypt and release
         env: { GH_TOKEN: '${{ github.token }}' }
