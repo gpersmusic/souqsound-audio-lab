@@ -36,7 +36,7 @@ print(max(tags, key=key)[len("plugins-v"):] if tags else "")')"
 [ -n "$V" ] || { echo "No plugin release yet: nothing to fetch."; exit 0; }
 
 CURRENT="$(grep -E '^PLUGIN_VERSION=' .env | cut -d= -f2- || true)"
-if [ "$CURRENT" = "$V" ] && "${COMPOSE[@]}" exec -T api test -f "/data/storage/plugins/releases/$V/SouqSound-Plugins-$V-Windows.zip"; then
+if [ "$CURRENT" = "$V" ] && "${COMPOSE[@]}" exec -T api sh -c "ls /data/storage/plugins/releases/$V/ 2>/dev/null | grep -q Windows"; then
   echo "Plugins $V already installed."
   exit 0
 fi
@@ -49,13 +49,15 @@ curl -fsSL -o "$tmp/SHA256SUMS" "$base/SHA256SUMS"
 openssl pkeyutl -derive -inkey "$KEY_FILE" -peerkey "$tmp/release.pub.pem" -out "$tmp/shared.bin" \
   || { echo "This release was not made for this server's key."; exit 1; }
 PASS="$(sha256sum "$tmp/shared.bin" | cut -d' ' -f1)"
-for OS in Windows macOS; do
-  F="SouqSound-Plugins-$V-$OS.zip"
+# installers (.exe, .pkg) since 0.1.0.29, zips before
+if grep -q 'Windows.exe.enc' "$tmp/SHA256SUMS"; then FILES="Windows.exe macOS.pkg"; else FILES="Windows.zip macOS.zip"; fi
+for SUFFIX in $FILES; do
+  F="SouqSound-Plugins-$V-$SUFFIX"
   curl -fsSL -o "$tmp/$F.enc" "$base/$F.enc"
   (cd "$tmp" && grep " $F.enc\$" SHA256SUMS | sha256sum -c --quiet -)
   openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass "pass:$PASS" -in "$tmp/$F.enc" -out "$tmp/$F" \
     || { echo "Could not decrypt $F (made for another key?)."; exit 1; }
-  python3 -c 'import sys,zipfile;assert zipfile.ZipFile(sys.argv[1]).testzip() is None' "$tmp/$F"
+  [ -s "$tmp/$F" ] || { echo "$F is empty."; exit 1; }
   "${COMPOSE[@]}" exec -T api mkdir -p "/data/storage/plugins/releases/$V"
   "${COMPOSE[@]}" cp "$tmp/$F" "api:/data/storage/plugins/releases/$V/$F"
 done

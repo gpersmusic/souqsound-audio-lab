@@ -1,0 +1,6 @@
+Les plugins SouqSound sont installés.
+
+1. Ouvre ton DAW et relance la recherche de plugins (le dossier choisi doit faire partie des dossiers VST3 qu'il analyse).
+2. Ouvre un plugin et clique sur « Se connecter » : une page du site s'ouvre, confirme le code. Une seule connexion suffit pour tous les plugins de cet ordinateur.
+
+The SouqSound plugins are installed. Rescan the plugins in your DAW, open one and click "Se connecter" to sign in with your Audio Lab account.

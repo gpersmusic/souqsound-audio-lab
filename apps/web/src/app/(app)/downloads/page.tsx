@@ -154,9 +154,9 @@ export default function PluginsPage() {
         <details className="mt-4 text-sm">
           <summary className="cursor-pointer text-fg-muted hover:text-fg">{t('How to install')}</summary>
           <ol className="mt-2 list-decimal space-y-1 ps-5 text-fg-muted">
-            <li>{t('Unzip the file and copy the plugins into your VST3 folder (and Components for AU on macOS): the LISEZ-MOI file inside gives the exact paths.')}</li>
+            <li>{t('Run the installer. On Windows, choose the plugins and the VST3 folder your DAW scans. On macOS, click Customise to choose VST3 and/or AU.')}</li>
             <li>{t('Open your DAW and rescan plugins if they do not appear.')}</li>
-            <li>{t('This first version is not signed yet: Windows or macOS may warn you the first time (the LISEZ-MOI file explains what to do).')}</li>
+            <li>{t('The installers are not signed yet. Windows: click More info, then Run anyway. macOS: right-click the .pkg, then Open.')}</li>
             <li>{t('Open a plugin and click “Se connecter”: a page of this site opens to confirm. One sign-in covers all the plugins on the computer.')}</li>
           </ol>
         </details>

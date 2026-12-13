@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>SouqSound Plugins @VERSION@</title>
+    <welcome file="welcome.html" mime-type="text/html"/>
+    <conclusion file="conclusion.html" mime-type="text/html"/>
+    <options customize="always" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="true"/>
+    <os-version min="11.0"/>
+    <choices-outline>
+        <line choice="vst3"/>
+        <line choice="au"/>
+    </choices-outline>
+    <choice id="vst3" title="VST3" description="SouqSound Master, Mix Doctor, Room et Vocal Styles au format VST3 (Ableton Live, FL Studio, Cubase, Reaper, Studio One…).">
+        <pkg-ref id="com.souqsound.plugins.vst3"/>
+    </choice>
+    <choice id="au" title="Audio Unit (AU)" description="Les mêmes plugins au format AU, pour Logic Pro et GarageBand.">
+        <pkg-ref id="com.souqsound.plugins.au"/>
+    </choice>
+    <pkg-ref id="com.souqsound.plugins.vst3" version="@VERSION@">vst3.pkg</pkg-ref>
+    <pkg-ref id="com.souqsound.plugins.au" version="@VERSION@">au.pkg</pkg-ref>
+</installer-gui-script>
