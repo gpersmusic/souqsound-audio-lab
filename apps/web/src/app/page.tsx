@@ -317,8 +317,11 @@ export default function Home() {
                       </li>
                     ))}
                   </ul>
-                  <Button className="mt-6 rounded-full" variant={featured ? 'primary' : 'outline'} onClick={() => pick(p.id)}>
-                    {free ? t('Start for free') : t('Choose this plan')}
+                  {p.trial_days > 0 && (
+                    <p className="mt-6 text-center text-xs text-brand">{t('{n} days free for new accounts, then the price above. Cancel anytime during the trial.', { n: p.trial_days })}</p>
+                  )}
+                  <Button className={cn('rounded-full', p.trial_days > 0 ? 'mt-2' : 'mt-6')} variant={featured ? 'primary' : 'outline'} onClick={() => pick(p.id)}>
+                    {free ? t('Start for free') : p.trial_days > 0 ? t('Try it free for {n} days', { n: p.trial_days }) : t('Choose this plan')}
                   </Button>
                 </div>
               )

@@ -71,10 +71,11 @@ def test_plans_are_public(client_as, make_user):
     r = c.get("/v1/billing/plans").json()
     ids = {p["id"]: p for p in r["plans"]}
     assert list(ids) == ["free", "artist", "professional", "partner"]  # earlier offers are no longer sold
-    assert (ids["artist"]["month_cents"], ids["artist"]["year_cents"]) == (2500, 18000)
-    assert (ids["professional"]["month_cents"], ids["professional"]["year_cents"]) == (2900, 22800)
+    assert (ids["artist"]["month_cents"], ids["artist"]["year_cents"]) == (1500, 10800)
+    assert (ids["professional"]["month_cents"], ids["professional"]["year_cents"]) == (3500, 25200)
     assert (ids["partner"]["month_cents"], ids["partner"]["year_cents"]) == (9900, 94800)
-    assert ids["artist"]["souqsound_month_cents"] == 2000 and ids["partner"]["souqsound_year_cents"] == 75840
+    assert ids["artist"]["souqsound_month_cents"] == 1200 and ids["partner"]["souqsound_year_cents"] == 75840
+    assert ids["professional"]["trial_days"] == 7 and ids["artist"]["trial_days"] == 0
     assert ids["free"]["processing"] == 1 and ids["free"]["scope"] == "total"
     assert ids["free"]["export_formats"] == ["mp3_320"] and not ids["artist"]["corrections"]
     assert r["souqsound_discount_pct"] == 20 and r["vat_included"] and r["payments_open"] is False  # no Stripe key in the test environment
@@ -87,12 +88,15 @@ def test_checkout_then_webhook_activates_the_plan(client_as, make_user, stripe):
     assert c.post("/v1/billing/checkout", json={"plan": "artist", "interval": "year",
                                                 "member_code": "nope"}).status_code == 403
     r = c.post("/v1/billing/checkout", json={"plan": "artist", "interval": "month"})
-    assert r.status_code == 200 and stripe.calls[-1][2]["line_items[0][price_data][unit_amount]"] == "2500"
+    assert r.status_code == 200 and stripe.calls[-1][2]["line_items[0][price_data][unit_amount]"] == "1500"
+    assert stripe.calls[-1][2]["allow_promotion_codes"] == "true"  # seasonal codes
+    assert "subscription_data[trial_period_days]" not in stripe.calls[-1][2]  # no trial on Artist
     # a Souqsound client pays 20 % less
     r = c.post("/v1/billing/checkout", json={"plan": "artist", "interval": "year", "member_code": " souq2026 "})
     assert r.status_code == 200 and r.json()["url"].startswith("https://checkout.stripe.com/")
     data = stripe.calls[-1][2]
-    assert data["line_items[0][price_data][unit_amount]"] == "14400"
+    assert data["line_items[0][price_data][unit_amount]"] == "8640"
+    assert data["allow_promotion_codes"] == "false"  # never stacked with the client discount
     assert data["line_items[0][price_data][recurring][interval]"] == "year"
     assert data["subscription_data[metadata][plan]"] == "artist"
     assert data["subscription_data[metadata][souqsound_client]"] == "1"
@@ -213,3 +217,35 @@ def test_vat_france_applies_a_dynamic_fr_rate(client_as, make_user, stripe, monk
     assert stripe.calls[-1][2]["line_items[0][dynamic_tax_rates][0]"] == "txr_fr"
     created = [d for m, p, d in stripe.calls if m == "POST" and p == "/tax_rates"]
     assert len(created) == 1 and created[0]["country"] == "FR" and created[0]["inclusive"] == "true"
+
+
+def test_professional_trial_is_granted_once(client_as, make_user, stripe):
+    user = make_user()
+    c = client_as(user)
+    assert c.post("/v1/billing/checkout", json={"plan": "professional", "interval": "month"}).status_code == 200
+    data = stripe.calls[-1][2]
+    assert data["line_items[0][price_data][unit_amount]"] == "3500"
+    assert data["subscription_data[trial_period_days]"] == "7" and data["subscription_data[metadata][trial]"] == "1"
+    # the trial starts: full access while trialing, and the account has now used its trial
+    cus = db.one("select stripe_customer_id from audiolab.users where id=%s", (user.id,))["stripe_customer_id"]
+    sub = {"id": "sub_trial", "customer": cus, "status": "trialing",
+           "metadata": {"user_id": str(user.id), "plan": "professional", "interval": "month"},
+           "items": {"data": [{"current_period_end": int(time.time()) + 7 * 86400}]}}
+    stripe.subs["sub_trial"] = sub
+    assert send(c, sub_event(f"evt_trial_{RUN}", "customer.subscription.updated", sub)).status_code == 200
+    assert c.get("/v1/billing/me").json()["plan"] == "professional"
+    # cancelled during the trial: back to free, and no second trial
+    sub = {**sub, "status": "canceled"}
+    stripe.subs["sub_trial"] = sub
+    assert send(c, sub_event(f"evt_trial_end_{RUN}", "customer.subscription.deleted", sub)).status_code == 200
+    assert c.get("/v1/billing/me").json()["plan"] == "free"
+    assert c.post("/v1/billing/checkout", json={"plan": "professional", "interval": "month"}).status_code == 200
+    assert "subscription_data[trial_period_days]" not in stripe.calls[-1][2]
+
+
+def test_no_trial_for_an_earlier_subscriber(client_as, make_user, stripe):
+    user = make_user()
+    db.execute("update audiolab.users set plan_status = 'canceled' where id = %s", (user.id,))
+    c = client_as(user)
+    assert c.post("/v1/billing/checkout", json={"plan": "professional", "interval": "year"}).status_code == 200
+    assert "subscription_data[trial_period_days]" not in stripe.calls[-1][2]

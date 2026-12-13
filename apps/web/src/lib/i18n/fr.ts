@@ -807,4 +807,6 @@ export const fr: Record<string, string> = {
   "Signed in {date} · last check {last}": "Connecté le {date} · dernière vérification {last}",
   "Removing…": "Retrait…",
   "{n} of {max} computers. A removed computer stops working at its next check (within a day when it is online).": "{n} ordinateurs sur {max}. Un ordinateur retiré cesse de fonctionner à sa prochaine vérification (dans la journée s’il est en ligne).",
+  "{n} days free for new accounts, then the price above. Cancel anytime during the trial.": "{n} jours offerts pour les nouveaux comptes, puis le prix ci-dessus. Annulable à tout moment pendant l’essai.",
+  "Try it free for {n} days": "Essayer gratuitement {n} jours",
 }
