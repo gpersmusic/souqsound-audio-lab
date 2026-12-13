@@ -254,7 +254,8 @@ def poll(device_code: str) -> dict:
     return {"status": "approved", "license": token}
 
 
-def refresh(token: str) -> dict:
+def _active(token: str) -> dict:
+    """The payload of a licence whose computer is still on the account."""
     p = read(token)
     if not p or p.get("v") != 1 or time.time() - p.get("iat", 0) > MAX_TOKEN_AGE:
         raise LicenseError(401, "invalid_license", "Licence invalide : reconnecte le plugin à ton compte.")
@@ -262,7 +263,17 @@ def refresh(token: str) -> dict:
                     where user_id = %s and machine_id = %s and revoked_at is null returning id""", (p["sub"], p["mid"]))
     if not row:
         raise LicenseError(401, "revoked", "Cet ordinateur a été retiré de ton compte : reconnecte le plugin.")
+    return p
+
+
+def refresh(token: str) -> dict:
+    p = _active(token)
     return {"license": licence_for(p["sub"], _email(p["sub"]), p["mid"])}
+
+
+def account(token: str) -> str:
+    """The user id behind a plugin's licence (computer still active)."""
+    return _active(token)["sub"]
 
 
 def machines(user_id) -> list[dict]:

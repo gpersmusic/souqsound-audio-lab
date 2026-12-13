@@ -52,23 +52,17 @@ constexpr int kRowH = 62;
 
 DoctorEditor::DoctorEditor(DoctorProcessor& p) : AudioProcessorEditor(&p), proc_(p) {
     setLookAndFeel(&look_);
-    analyse_.setButtonText(tr("Analyser"));
+    analyse_.setButtonText(tr("Soigner mon mix"));
     analyse_.getProperties().set("primary", true);
     analyse_.onClick = [this] {
-        if (proc_.analysing()) proc_.stopAnalysis();
+        if (proc_.analysing()) proc_.stopAnalysis();  // "Finish now"
         else proc_.startAnalysis();
         shownKey_ = {};
     };
     addAndMakeVisible(analyse_);
-    correct_.setButtonText(tr("Appliquer les corrections"));
-    addAndMakeVisible(correct_);
-    correctA_ = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(p.params, "correct", correct_);
-    allOn_.setButtonText(tr("Tout corriger"));
-    allOff_.setButtonText(tr("Rien"));
-    allOn_.onClick = [this] { proc_.setAllEnabled(true); shownKey_ = {}; };
-    allOff_.onClick = [this] { proc_.setAllEnabled(false); shownKey_ = {}; };
-    addAndMakeVisible(allOn_);
-    addAndMakeVisible(allOff_);
+    compare_.setClickingTogglesState(true);
+    addAndMakeVisible(compare_);
+    correctA_ = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(p.params, "correct", compare_);
     status_.setColour(juce::Label::textColourId, kMuted);
     status_.setFont(juce::FontOptions(13.0f));
     addAndMakeVisible(status_);
@@ -89,12 +83,21 @@ juce::Rectangle<int> DoctorEditor::findingsArea() const { return {556, 150, 364,
 void DoctorEditor::timerCallback() {
     snap_ = proc_.snapshot();
     const bool on = proc_.analysing();
-    analyse_.setButtonText(on ? tr("Arrêter l'analyse") : tr("Analyser"));
-    const int secs = juce::roundToInt(on ? proc_.analysedSeconds() : snap_.measurements.seconds);
-    const auto t = juce::String(secs / 60) + ":" + juce::String(secs % 60).paddedLeft('0', 2);
-    if (on) status_.setText(tr("Analyse en cours : ") + t + tr(" écoutées. Laisse jouer tout le morceau, puis arrête l'analyse."), juce::dontSendNotification);
-    else if (snap_.valid) status_.setText(tr("Diagnostic sur ") + t + tr(" de musique. Active les corrections voulues, compare avec « Appliquer les corrections »."), juce::dontSendNotification);
-    else status_.setText(tr("Place le plugin sur le bus master, clique sur « Analyser » et lance la lecture."), juce::dontSendNotification);
+    const double heard = on ? proc_.analysedSeconds() : snap_.measurements.seconds;
+    const bool enough = heard >= 5.0;
+    analyse_.setButtonText(on ? (enough ? tr("Terminer maintenant") : tr("J'écoute…")) : snap_.valid ? tr("Réanalyser") : tr("Soigner mon mix"));
+    analyse_.setEnabled(!on || enough);
+    compare_.setButtonText(compare_.getToggleState() ? tr("Après : corrigé") : tr("Avant : mix d'origine"));
+    compare_.setVisible(snap_.valid && !on);
+    const int pct = juce::roundToInt(100.0 * juce::jmin(1.0, heard / DoctorProcessor::kAutoSeconds));
+    int fixes = 0;
+    for (const auto& f : snap_.findings) fixes += f.enabled ? 1 : 0;
+    juce::String t;
+    if (on) t = tr("J'écoute ton mix : ") + juce::String(pct) + tr(" %. Laisse jouer, les corrections s'appliquent toutes seules à la fin.");
+    else if (snap_.valid && snap_.findings.empty()) t = tr("Rien à corriger : ton mix est équilibré.");
+    else if (snap_.valid) t = juce::String(fixes) + tr(" correction(s) appliquée(s). Clique sur Avant/Après pour comparer, décoche ce que tu ne veux pas.");
+    else t = tr("Mets le plugin sur le bus master, clique sur « Soigner mon mix » et lance la lecture.");
+    if (status_.getText() != t) status_.setText(t, juce::dontSendNotification);
     syncFindings();
     repaint();
 }
@@ -245,13 +248,9 @@ void DoctorEditor::resized() {
     gate_.setBounds(getLocalBounds());
     gate_.toFront(false);
     auto top = juce::Rectangle<int>(20, 24, 900, 36);
-    analyse_.setBounds(top.removeFromRight(170));
-    top.removeFromRight(16);
-    correct_.setBounds(top.removeFromRight(220));
-    auto bottom = juce::Rectangle<int>(20, 542, 900, 40);
-    allOff_.setBounds(bottom.removeFromRight(70).reduced(0, 6));
-    bottom.removeFromRight(8);
-    allOn_.setBounds(bottom.removeFromRight(120).reduced(0, 6));
-    status_.setBounds(bottom);
+    analyse_.setBounds(top.removeFromRight(200));
+    top.removeFromRight(12);
+    compare_.setBounds(top.removeFromRight(210));
+    status_.setBounds(20, 542, 900, 40);
     shownKey_ = {};
 }

@@ -8,8 +8,11 @@ const juce::Colour kAccent = kRoomTheme.accent, kRight{0xffffb36b};
 
 RoomEditor::RoomEditor(RoomProcessor& p) : AudioProcessorEditor(&p), proc_(p) {
     setLookAndFeel(&look_);
-    load_.setButtonText(tr("Ouvrir une correction…"));
-    load_.getProperties().set("primary", true);
+    fetch_.setButtonText(tr("Charger ma calibration"));
+    fetch_.getProperties().set("primary", true);
+    fetch_.onClick = [this] { fetchFromAccount(); };
+    addAndMakeVisible(fetch_);
+    load_.setButtonText(tr("Fichier…"));
     load_.onClick = [this] { openFile(); };
     clear_.setButtonText(tr("Retirer"));
     clear_.onClick = [this] { proc_.clearProfile(); };
@@ -37,6 +40,26 @@ RoomEditor::~RoomEditor() {
     setLookAndFeel(nullptr);
 }
 
+void RoomEditor::fetchFromAccount() {
+    if (fetching_.exchange(true)) return;
+    note_ = {};
+    juce::Component::SafePointer<RoomEditor> self(this);
+    juce::Thread::launch([self] {
+        juce::String error;
+        const auto r = souqlic::Manager::callForAccount("/v1/plugin-room/correction", error);
+        juce::MessageManager::callAsync([self, r, error] {
+            if (self == nullptr) return;
+            self->fetching_ = false;
+            if (r.isVoid() || r.isUndefined()) {
+                self->note_ = error;
+            } else if (!self->proc_.loadProfile(r.getProperty("text", {}).toString(), r.getProperty("name", {}).toString())) {
+                self->note_ = tr("La calibration de ton compte n'est pas lisible. Refais la mesure dans le Lab.");
+            }
+            self->timerCallback();
+        });
+    });
+}
+
 void RoomEditor::openFile() {
     chooser_ = std::make_unique<juce::FileChooser>(tr("Correction exportée depuis le Lab (Equalizer APO)"), juce::File(), "*.txt");
     chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this](const juce::FileChooser& fc) {
@@ -56,8 +79,16 @@ void RoomEditor::timerCallback() {
     shown_ = p;
     offlineShown_ = off;
     clear_.setEnabled(!p.empty());
-    if (off) status_.setText(tr("Export en cours : la correction est coupée pour ne pas marquer ton morceau."), juce::dontSendNotification);
-    else if (p.empty()) status_.setText(tr("Dans le Lab, ouvre Calibration de la pièce et télécharge la correction (Equalizer APO), puis ouvre-la ici."), juce::dontSendNotification);
+    // first opening, signed in, nothing loaded yet: fetch the account's calibration without a click
+    if (!autoFetched_ && p.empty() && proc_.licence.allowed()) {
+        autoFetched_ = true;
+        fetchFromAccount();
+    }
+    fetch_.setButtonText(fetching_ ? tr("Chargement…") : p.empty() ? tr("Charger ma calibration") : tr("Recharger ma calibration"));
+    if (fetching_) status_.setText(tr("Je récupère la calibration de ta pièce sur ton compte…"), juce::dontSendNotification);
+    else if (note_.isNotEmpty() && p.empty()) status_.setText(note_, juce::dontSendNotification);
+    else if (off) status_.setText(tr("Export en cours : la correction est coupée pour ne pas marquer ton morceau."), juce::dontSendNotification);
+    else if (p.empty()) status_.setText(tr("Clique sur « Charger ma calibration » : la mesure de ta pièce faite dans le Lab arrive ici directement."), juce::dontSendNotification);
     else status_.setText(tr("Correction active sur ton écoute. Elle ne s'applique qu'en écoute : coupée automatiquement pendant l'export."), juce::dontSendNotification);
     if (changed) repaint();
 }
@@ -129,7 +160,9 @@ void RoomEditor::resized() {
     gate_.setBounds(getLocalBounds());
     gate_.toFront(false);
     auto top = juce::Rectangle<int>(20, 24, 820, 36);
-    load_.setBounds(top.removeFromRight(210));
+    fetch_.setBounds(top.removeFromRight(230));
+    top.removeFromRight(10);
+    load_.setBounds(top.removeFromRight(100));
     top.removeFromRight(10);
     clear_.setBounds(top.removeFromRight(90));
     auto side = juce::Rectangle<int>(656, 140, 184, 300);
