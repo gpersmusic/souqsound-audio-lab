@@ -151,3 +151,22 @@ def test_signing_key_is_not_readable_by_users():
                          "where table_schema='audiolab' and table_name in ('plugin_license_key', 'plugin_auth_codes')")
     assert not [g for g in grants if g["grantee"] in ("anon", "authenticated")]
     assert time.time() > 0
+
+
+def test_room_plugin_fetches_the_latest_calibration(client_as, make_user):
+    user = _owner(make_user)
+    c = client_as(user)
+    _, s = _start(c, plugin="room")
+    c.post("/v1/plugin-auth/approve", json={"user_code": s["user_code"]})
+    lic = c.post("/v1/plugin-auth/poll", json={"device_code": s["device_code"]}).json()["license"]
+    r = c.post("/v1/plugin-room/correction", json={"license": lic})
+    assert r.status_code == 404 and r.json()["error"]["code"] == "no_room_profile"
+    filt = {"freq_hz": 63.0, "gain_db": -4.5, "q": 4.0}
+    db.execute("insert into audiolab.room_profiles (owner_id, name, correction, created_at) values (%s, 'Old', %s, now() - interval '1 day')",
+               (user.id, json.dumps({"channels": {"L": [filt], "R": []}})))
+    db.execute("insert into audiolab.room_profiles (owner_id, name, correction) values (%s, 'Studio', %s)",
+               (user.id, json.dumps({"channels": {"L": [filt], "R": [{**filt, "freq_hz": 120.0}]}})))
+    r = c.post("/v1/plugin-room/correction", json={"license": lic}).json()
+    assert r["name"] == "Studio" and "Fc 120 Hz Gain -4.5 dB" in r["text"]
+    # someone else's licence or a forged one gets nothing
+    assert c.post("/v1/plugin-room/correction", json={"license": "x" * 40}).status_code == 401

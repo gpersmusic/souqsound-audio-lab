@@ -11,13 +11,15 @@
 #include "souq/correction_chain.h"
 #include "souq/mix_analysis.h"
 
-// SouqSound Mix Doctor. Put it on the master bus, press Analyse and play the song:
+// SouqSound Mix Doctor. Put it on the master bus, press "Soigner mon mix" and play the song:
 // the same measurements and rules as the Lab's Mix Doctor (packages/dsp diagnose.py)
 // run while it plays. Each finding that has a correction can be switched on; the
 // corrections run in the Lab's order (DC, high-pass, bells, shelf, mono bass).
+// After kAutoSeconds of music the analysis ends by itself and the corrections are
+// switched on, so there is one button and nothing to apply by hand.
 // The analysis runs on a worker thread fed by a lock-free FIFO; the audio thread
 // only copies samples and runs the correction filters.
-class DoctorProcessor : public juce::AudioProcessor, private juce::Thread {
+class DoctorProcessor : public juce::AudioProcessor, private juce::Thread, private juce::AsyncUpdater {
 public:
     DoctorProcessor();
     ~DoctorProcessor() override;
@@ -45,6 +47,8 @@ public:
     juce::AudioProcessorValueTreeState params;
     souqlic::Gate licence{"mix_doctor"};  // without a licence for this plugin, audio passes through untouched
 
+    static constexpr double kAutoSeconds = 30.0;  // music heard before the diagnosis is applied
+
     // message thread
     void startAnalysis();
     void stopAnalysis();
@@ -71,6 +75,7 @@ private:
     void publishDiagnosis();           // worker
     void publishFinal();               // worker, after Stop
     void rebuildChain();               // any thread but the audio one
+    void handleAsyncUpdate() override; // message thread, after an automatic finish: corrections on
 
     double sampleRate_ = 48000.0;
     int channels_ = 2;

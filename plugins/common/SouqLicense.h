@@ -168,6 +168,25 @@ public:
     }
     void openActivationPage() const { juce::URL(verificationUrl()).launchInDefaultBrowser(); }
 
+    // A request on behalf of the signed-in account: posts {"license": ...} to `path`.
+    // Blocks, so call it from a worker thread. On failure returns void and sets `error`.
+    static juce::var callForAccount(const juce::String& path, juce::String& error) {
+        const auto token = licenceFile().loadFileAsString().trim();
+        if (token.isEmpty()) {
+            error = juce::String::fromUTF8("Connecte d'abord le plugin à ton compte.");
+            return {};
+        }
+        auto* o = new juce::DynamicObject();
+        o->setProperty("license", token);
+        int status = 0;
+        const auto r = post(path, juce::var(o), status);
+        if (status != 200) {
+            error = errorText(r);
+            return {};
+        }
+        return r;
+    }
+
 private:
     enum class Job { signIn, refresh };
 

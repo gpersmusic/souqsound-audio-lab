@@ -791,6 +791,19 @@ def room_profile_apo(profile_id: uuid.UUID, user: User = Depends(current_user)):
         "Content-Disposition": f'attachment; filename="souqsoundlab - {safe} - Equalizer APO.txt"'})
 
 
+@app.post("/v1/plugin-room/correction")
+def plugin_room_correction(body: PluginLicenseIn):
+    """Called by SouqSound Room with its licence: the account's latest room correction,
+    as Equalizer APO text, so the plugin loads it in one click."""
+    user_id = _licensing(plugin_license.account, body.license)
+    row = db.one("""select name, correction from audiolab.room_profiles
+                    where owner_id = %s and correction is not null order by created_at desc limit 1""", (user_id,))
+    if not row or not (row["correction"] or {}).get("channels"):
+        raise err(404, "no_room_profile",
+                  "Aucune calibration sur ton compte : fais la mesure de ta pièce dans le Lab (Calibration de la pièce).")
+    return {"name": row["name"], "text": room_dsp.equalizer_apo(row["correction"]["channels"])}
+
+
 class RoomNameIn(BaseModel):
     name: str = Field(min_length=1, max_length=200)
 

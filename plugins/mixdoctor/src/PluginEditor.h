@@ -23,10 +23,8 @@ private:
 
     DoctorProcessor& proc_;
     souqui::Look look_{souqui::kDoctorTheme};
-    juce::TextButton analyse_;
-    juce::ToggleButton correct_;
+    juce::TextButton analyse_, compare_;  // compare_: on = after (corrections heard), off = before
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> correctA_;
-    juce::TextButton allOn_, allOff_;
     juce::OwnedArray<juce::ToggleButton> toggles_;
     juce::Label status_;
     DoctorProcessor::Snapshot snap_;

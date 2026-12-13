@@ -16,6 +16,7 @@ DoctorProcessor::DoctorProcessor()
 }
 
 DoctorProcessor::~DoctorProcessor() {
+    cancelPendingUpdate();
     signalThreadShouldExit();
     dataReady_.signal();
     stopThread(2000);
@@ -48,7 +49,9 @@ void DoctorProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const int n = buffer.getNumSamples();
     const int ch = juce::jmin(2, buffer.getNumChannels());
 
-    if (analysing_.load()) {  // copy the input for the worker; drop a block rather than wait
+    float peak = 0.0f;
+    for (int c = 0; c < ch; ++c) peak = std::max(peak, buffer.getMagnitude(c, 0, n));
+    if (analysing_.load() && peak > 1.0e-4f) {  // copy the music (not the silence) for the worker; drop a block rather than wait
         int s1, z1, s2, z2;
         fifo_.prepareToWrite(n, s1, z1, s2, z2);
         auto put = [&](int start, int size, int offset) {
@@ -114,6 +117,13 @@ void DoctorProcessor::run() {
             publishFinal();
             continue;
         }
+        if (any && analysing_.load() && analyser_.seconds() >= kAutoSeconds) {  // heard enough: diagnose and correct
+            analysing_ = false;
+            seconds_ = analyser_.seconds();
+            publishFinal();
+            triggerAsyncUpdate();
+            continue;
+        }
         if (any) {
             seconds_ = analyser_.seconds();
             if (analyser_.seconds() - lastPublish >= 1.0) {  // a fresh diagnosis every second of music
@@ -156,6 +166,7 @@ void DoctorProcessor::startAnalysis() {
 
 void DoctorProcessor::stopAnalysis() {
     analysing_ = false;
+    triggerAsyncUpdate();  // finishing by hand also switches the corrections on
     finalize_ = true;  // the worker drains the FIFO, then publishes the final diagnosis
     dataReady_.signal();
 }
@@ -212,6 +223,11 @@ void DoctorProcessor::rebuildChain() {
         const juce::SpinLock::ScopedLockType lock(chainLock_);
         std::swap(chain_, next);
     }
+}
+
+void DoctorProcessor::handleAsyncUpdate() {
+    auto* p = params.getParameter("correct");
+    p->setValueNotifyingHost(1.0f);
 }
 
 juce::AudioProcessorEditor* DoctorProcessor::createEditor() { return new DoctorEditor(*this); }
