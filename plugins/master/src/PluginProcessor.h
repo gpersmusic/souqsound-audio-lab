@@ -7,6 +7,8 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include "SouqLicense.h"
+
 #include "souq/master_chain.h"
 
 // SouqSound Master. Same chain as the Lab's mastering (packages/dsp master.py):
@@ -42,6 +44,7 @@ public:
     void setStateInformation(const void* data, int sizeInBytes) override;
 
     juce::AudioProcessorValueTreeState params;
+    souqlic::Gate licence{"master"};  // without a licence for this plugin, audio passes through untouched
 
     // written by the audio thread, read by the editor
     struct Meters {
@@ -53,6 +56,8 @@ public:
     std::atomic<bool> learning{false};
 
     double targetLufs() const;
+    bool isSE() const { return licence.level() == souqlic::Level::se; }
+    static bool seProfile(int index);
     // message thread: apply what the last learn pass measured; returns the gap to the target in LU
     std::optional<double> finishLearn();
 

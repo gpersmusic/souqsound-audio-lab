@@ -71,3 +71,16 @@ export function readPendingPlugin(): Product | null {
   return v === 'bundle' || (v && v in PLUGIN_INFO) ? (v as Product) : null
 }
 export function clearPendingPlugin() { localStorage.removeItem(PENDING) }
+
+// ------------------------------------------------------------ sign-in from a plugin
+export type Machine = { id: string; name: string; activated_at: string; last_seen_at: string }
+export type Machines = { machines: Machine[]; max_activations: number }
+export type PendingCode = {
+  user_code: string; machine_name: string; plugin: PluginId; status: 'pending' | 'approved' | 'consumed' | 'used'
+} & Machines
+
+export const describeCode = (code: string) => api<PendingCode>(`/v1/plugin-auth/codes/${encodeURIComponent(code)}`)
+export const approveCode = (code: string) =>
+  api<{ approved: boolean; machine_name: string }>('/v1/plugin-auth/approve', { method: 'POST', body: JSON.stringify({ user_code: code }) })
+export const myMachines = () => api<Machines>('/v1/plugin-auth/machines')
+export const removeMachine = (id: string) => api<Machines>(`/v1/plugin-auth/machines/${id}`, { method: 'DELETE' })

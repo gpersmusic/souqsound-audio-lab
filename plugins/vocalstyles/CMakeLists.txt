@@ -15,7 +15,7 @@ juce_add_plugin(SouqSoundVocalStyles
 target_sources(SouqSoundVocalStyles PRIVATE
     src/PluginProcessor.cpp
     src/PluginEditor.cpp)
-target_include_directories(SouqSoundVocalStyles PRIVATE ../common)
+target_include_directories(SouqSoundVocalStyles PRIVATE ../common ${CMAKE_BINARY_DIR}/generated)
 
 target_compile_definitions(SouqSoundVocalStyles PUBLIC
     JUCE_WEB_BROWSER=0
@@ -27,6 +27,7 @@ target_link_libraries(SouqSoundVocalStyles
     PRIVATE
         souq_dsp
         juce::juce_audio_utils
+        juce::juce_cryptography
         juce::juce_dsp
     PUBLIC
         juce::juce_recommended_config_flags

@@ -83,6 +83,7 @@ void VocalProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 
 void VocalProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) {
     juce::ScopedNoDenormals noDenormals;
+    if (!licence.allowed()) return;
     if (auto* ph = getPlayHead())
         if (auto pos = ph->getPosition())
             if (auto b = pos->getBpm()) bpm = static_cast<float>(*b);

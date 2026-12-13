@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "PluginProcessor.h"
+#include "SouqLicenseUI.h"
 #include "SouqLook.h"
 
 class DoctorEditor : public juce::AudioProcessorEditor, private juce::Timer {
@@ -30,4 +31,5 @@ private:
     juce::Label status_;
     DoctorProcessor::Snapshot snap_;
     juce::String shownKey_;
+    souqui::LicenceGate gate_{proc_.licence.manager(), "mix_doctor", "SouqSound Mix Doctor", souqui::kDoctorTheme};
 };

@@ -8,10 +8,11 @@ import { ApiError } from '@/lib/api'
 import { checkoutError, euros, PLAN_NAME } from '@/lib/billing'
 import { useI18n } from '@/lib/i18n/client'
 import {
-  clearPendingPlugin, myPlugins, PLUGIN_IDS, PLUGIN_INFO, publicPlugins, readPendingPlugin, startPluginCheckout,
-  type Access, type Catalog, type MyPlugins, type Product,
+  clearPendingPlugin, myMachines, myPlugins, PLUGIN_IDS, PLUGIN_INFO, publicPlugins, readPendingPlugin, startPluginCheckout,
+  type Access, type Catalog, type Machines, type MyPlugins, type Product,
 } from '@/lib/plugins'
 import { cn } from '@/lib/utils'
+import { MachineList } from '@/components/plugins/machine-list'
 import { ToolHero } from '@/components/studio/tool-hero'
 
 const OS_LABEL = { windows: 'Windows 10 / 11', macos: 'macOS 11+ (Intel, Apple Silicon)' } as const
@@ -26,11 +27,13 @@ export default function PluginsPage() {
   const [code, setCode] = useState('')
   const [chosen, setChosen] = useState<Product | null>(null)
   const [flash, setFlash] = useState<string | null>(null)
+  const [machines, setMachines] = useState<Machines | null>(null)
   const codeId = useId()
 
   useEffect(() => {
     publicPlugins().then(setCat).catch(() => setError(t('The plugins are not loading right now. Reload the page in a moment.')))
     myPlugins().then(setMe).catch((e) => setError(e instanceof ApiError ? e.message : t('Something went wrong.')))
+    myMachines().then(setMachines).catch(() => setMachines(null))
     const q = new URLSearchParams(window.location.search)
     if (q.get('purchase') === 'success') setFlash(t('Payment received. Your licence appears here as soon as Stripe confirms it, usually within seconds: reload the page if needed.'))
     if (q.get('purchase') === 'cancelled') setFlash(t('Payment cancelled: nothing was charged. You can try again whenever you like.'))
@@ -153,9 +156,17 @@ export default function PluginsPage() {
             <li>{t('Unzip the file and copy the plugins into your VST3 folder (and Components for AU on macOS): the LISEZ-MOI file inside gives the exact paths.')}</li>
             <li>{t('Open your DAW and rescan plugins if they do not appear.')}</li>
             <li>{t('This first version is not signed yet: Windows or macOS may warn you the first time (the LISEZ-MOI file explains what to do).')}</li>
+            <li>{t('Open a plugin and click “Se connecter”: a page of this site opens to confirm. One sign-in covers all the plugins on the computer.')}</li>
           </ol>
         </details>
       </Card>
+
+      {machines && (
+        <Card>
+          <CardHeader title={t('Your computers')} hint={t('{n} max', { n: machines.max_activations })} />
+          <MachineList data={machines} onChange={setMachines} />
+        </Card>
+      )}
     </div>
   )
 }

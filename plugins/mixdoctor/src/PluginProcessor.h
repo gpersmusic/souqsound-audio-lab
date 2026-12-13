@@ -6,6 +6,8 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include "SouqLicense.h"
+
 #include "souq/correction_chain.h"
 #include "souq/mix_analysis.h"
 
@@ -41,6 +43,7 @@ public:
     void setStateInformation(const void* data, int sizeInBytes) override;
 
     juce::AudioProcessorValueTreeState params;
+    souqlic::Gate licence{"mix_doctor"};  // without a licence for this plugin, audio passes through untouched
 
     // message thread
     void startAnalysis();

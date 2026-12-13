@@ -44,6 +44,12 @@ jobs:
       - name: Build
         shell: bash
         run: cmake --build plugins/build --config Release --parallel 4
+      - name: Plugin licences match the server
+        if: runner.os == 'Linux'
+        run: |
+          python3 -m venv /tmp/venv && /tmp/venv/bin/pip install -q pytest
+          SOUQ_LICENSE_CHECK="$(find plugins/build -type f -name souq_license_check -perm -u+x | head -1)" \
+            /tmp/venv/bin/python -m pytest -q plugins/tests/test_license.py
       - name: Validate with pluginval
         shell: bash
         run: |

@@ -4,13 +4,6 @@
 
 using APVTS = juce::AudioProcessorValueTreeState;
 
-namespace {
-const souq::MasterProfile& profileAt(float index) {
-    const int i = juce::jlimit(0, static_cast<int>(souq::kProfiles.size()) - 1, static_cast<int>(index));
-    return souq::kProfiles[static_cast<size_t>(i)];
-}
-} // namespace
-
 MasterProcessor::MasterProcessor()
     : AudioProcessor(BusesProperties()
                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
@@ -45,12 +38,27 @@ bool MasterProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
 }
 
 double MasterProcessor::targetLufs() const {
-    return profileAt(params.getRawParameterValue("profile")->load()).targetLufs;
+    return souq::kProfiles[static_cast<size_t>(currentSettings().profile)].targetLufs;
+}
+
+bool MasterProcessor::seProfile(int index) {
+    // Master SE (Artist plan): four profiles, glue and width at their defaults
+    const char* allowed[] = {"streaming", "pop", "modern-rap", "arabic-pop"};
+    if (index < 0 || index >= static_cast<int>(souq::kProfiles.size())) return false;
+    for (const auto* a : allowed)
+        if (juce::String(souq::kProfiles[static_cast<size_t>(index)].slug) == a) return true;
+    return false;
 }
 
 souq::MasterSettings MasterProcessor::currentSettings() const {
     auto v = [this](const char* id) { return static_cast<double>(params.getRawParameterValue(id)->load()); };
-    return {static_cast<int>(v("profile")), v("input"), v("glue"), v("width"), v("loudness"), v("ceiling")};
+    souq::MasterSettings s{static_cast<int>(v("profile")), v("input"), v("glue"), v("width"), v("loudness"), v("ceiling")};
+    if (isSE()) {
+        if (!seProfile(s.profile)) s.profile = 0;
+        s.glue = 1.0;
+        s.width = 1.0;
+    }
+    return s;
 }
 
 void MasterProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
@@ -66,6 +74,7 @@ void MasterProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 
 void MasterProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) {
     juce::ScopedNoDenormals noDenormals;
+    if (!licence.allowed()) return;
     const int n = buffer.getNumSamples();
     const int ch = juce::jmin(2, buffer.getNumChannels());
     const bool learn = learning.load();

@@ -87,8 +87,26 @@ are descriptive and no artist's name or voice is used. Latency: 12.5 ms
 (the shifter's half grain), reported to the host; the dry signal of the Mix
 knob is delayed by the same amount.
 
-Next: account sign-in and licence (Master SE for the Artist plan), installers
-and signing.
+## Sign-in and licences
+
+Each plugin opens with a sign-in panel until the computer is signed in with an
+Audio Lab account (`common/SouqLicense.h`, `common/SouqLicenseUI.h`). "Se
+connecter" asks the server for a code, opens `/activate?code=…` in the browser
+and waits for the user to confirm it there. The server then hands over a licence
+signed with RSA (PKCS#1 v1.5, SHA-256) that names the computer and, per plugin,
+`full` or `se`. It is stored once for all the plugins (user application data,
+`SouqSound/licence.txt`), checked offline against the public modulus in
+`common/license_public_key.txt`, and refreshed online once a day; offline it
+lasts 30 days (a year for lifetime purchases only). 3 computers per account,
+removable from the Downloads page. Without a licence for a plugin, audio passes
+through untouched. Master SE (Artist plan): four profiles (Streaming, Pop,
+Modern rap, Arabic pop), glue and width at their defaults.
+
+A build without `license_public_key.txt` is a development build and checks no
+licence. `tests/test_license.py` checks the server's signatures with the
+plugins' code (`souq_license_check`).
+
+Next: signed installers (.exe, .pkg).
 
 ## Licences
 
