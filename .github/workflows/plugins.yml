@@ -31,6 +31,11 @@ jobs:
           - { name: Windows, os: windows-2022, pluginval: pluginval_Windows.zip, extra: '' }
           - { name: Linux, os: ubuntu-24.04, pluginval: pluginval_Linux.zip, extra: '' }
     runs-on: ${{ matrix.os }}
+    env:
+      # Windows code signing (Azure Artifact Signing). Off until the secrets exist:
+      # AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET, ARTIFACT_SIGNING_ENDPOINT,
+      # ARTIFACT_SIGNING_ACCOUNT, ARTIFACT_SIGNING_PROFILE. See plugins/packaging/windows/SIGNING.md.
+      SIGN_WINDOWS: ${{ secrets.AZURE_CLIENT_ID != '' && secrets.ARTIFACT_SIGNING_PROFILE != '' }}
     steps:
       - uses: actions/checkout@v4
       - name: Linux dependencies
@@ -79,6 +84,25 @@ jobs:
         with:
           name: SouqSound-Plugins-${{ runner.os }}-unsigned
           path: dist
+      - name: Sign the plugin binaries (Windows)
+        if: runner.os == 'Windows' && env.SIGN_WINDOWS == 'true' && github.event_name != 'pull_request'
+        uses: azure/artifact-signing-action@v2
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.ARTIFACT_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ secrets.ARTIFACT_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.ARTIFACT_SIGNING_PROFILE }}
+          files-folder: ${{ github.workspace }}\dist
+          files-folder-filter: vst3
+          files-folder-recurse: true
+          files-folder-depth: 6
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: SouqSound Plugins
+          description-url: https://souqsoundlab.com
       - name: Installers for the site
         if: runner.os != 'Linux'
         shell: bash
@@ -95,6 +119,23 @@ jobs:
               plugins/packaging/windows/SouqSound.iss
           fi
           ls -la pkg
+      - name: Sign the installer (Windows)
+        if: runner.os == 'Windows' && env.SIGN_WINDOWS == 'true' && github.event_name != 'pull_request'
+        uses: azure/artifact-signing-action@v2
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.ARTIFACT_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ secrets.ARTIFACT_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.ARTIFACT_SIGNING_PROFILE }}
+          files-folder: ${{ github.workspace }}\pkg
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: SouqSound Plugins
+          description-url: https://souqsoundlab.com
       - if: runner.os != 'Linux'
         uses: actions/upload-artifact@v4
         with:
