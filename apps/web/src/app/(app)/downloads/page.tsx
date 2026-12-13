@@ -150,9 +150,9 @@ export default function PluginsPage() {
         <details className="mt-4 text-sm">
           <summary className="cursor-pointer text-fg-muted hover:text-fg">{t('How to install')}</summary>
           <ol className="mt-2 list-decimal space-y-1 ps-5 text-fg-muted">
-            <li>{t('Run the installer: it puts the plugins in the standard VST3 (and AU on macOS) folders.')}</li>
+            <li>{t('Unzip the file and copy the plugins into your VST3 folder (and Components for AU on macOS): the LISEZ-MOI file inside gives the exact paths.')}</li>
             <li>{t('Open your DAW and rescan plugins if they do not appear.')}</li>
-            <li>{t('Open SouqSound Master on your master bus and sign in with your Audio Lab account.')}</li>
+            <li>{t('This first version is not signed yet: Windows or macOS may warn you the first time (the LISEZ-MOI file explains what to do).')}</li>
           </ol>
         </details>
       </Card>

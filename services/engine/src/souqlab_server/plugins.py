@@ -131,7 +131,8 @@ def apply_checkout(session: dict) -> str | None:
 
 
 # ------------------------------------------------------------------ downloads
-INSTALLERS = {"windows": "SouqSound-Plugins-{v}-Windows.exe", "macos": "SouqSound-Plugins-{v}-macOS.pkg"}
+# zips of the plugin bundles for now (unsigned); signed .exe / .pkg installers later
+INSTALLERS = {"windows": "SouqSound-Plugins-{v}-Windows.zip", "macos": "SouqSound-Plugins-{v}-macOS.zip"}
 
 
 def downloads(user_id, storage, version: str | None) -> dict:
