@@ -11,7 +11,7 @@ jobs:
     name: C++ DSP matches the Lab's Python DSP
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - run: sudo apt-get update && sudo apt-get install -y libsndfile1 ninja-build
@@ -37,7 +37,7 @@ jobs:
       # ARTIFACT_SIGNING_ACCOUNT, ARTIFACT_SIGNING_PROFILE. See plugins/packaging/windows/SIGNING.md.
       SIGN_WINDOWS: ${{ secrets.AZURE_CLIENT_ID != '' && secrets.ARTIFACT_SIGNING_PROFILE != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Linux dependencies
         if: runner.os == 'Linux'
         run: >-
@@ -152,7 +152,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions: { contents: write }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v4
         with: { pattern: site-package-*, merge-multiple: true, path: pkg }
       - name: Encrypt and release
