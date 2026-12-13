@@ -164,10 +164,38 @@ def test_width(tmp_path):
     np.testing.assert_allclose(read(o, 2), stereo_width(x, 48000, width=1.5)[0], atol=1e-12)
 
 
-def _master(tmp_path, x, sr, profile, trim, loud):
+def _master(tmp_path, x, sr, profile, trim, loud, intensity=None):
     i, o = write(tmp_path, x), tmp_path / "out.f64"
+    extra = [] if intensity is None else [str(intensity)]
     return json.loads(run(tmp_path, ["master", str(i), str(o), str(sr), str(profile), str(trim), "1", "1",
-                                     str(loud), "-1"])), read(o, 2)
+                                     str(loud), "-1", *extra])), read(o, 2)
+
+
+def test_intensity_half_is_the_profile(tmp_path):
+    """At 50 % the intensity macro leaves the Lab's chain untouched."""
+    x = music_like(48000, 6.0, seed=5)
+    _, a = _master(tmp_path, x, 48000, 1, 0.0, 4.0)
+    _, b = _master(tmp_path, x, 48000, 1, 0.0, 4.0, 0.5)
+    np.testing.assert_array_equal(a, b)
+
+
+def test_intensity_is_audible(tmp_path):
+    """More intensity: more air (energy above 8 kHz) and more glue (smaller crest factor
+    before the limiter is reached), so the difference is heard, not only measured."""
+    from scipy import signal as sg
+    sr = 48000
+    x = music_like(sr, 8.0, seed=6) * 0.5
+    def air(y):
+        hi = sg.sosfilt(sg.butter(4, 8000, btype="highpass", fs=sr, output="sos"), y, axis=0)
+        return 10 * np.log10(np.mean(hi ** 2) / np.mean(y ** 2))
+    def swing(y):  # spread of the 100 ms levels, in dB: what a compressor narrows
+        w = int(0.1 * sr)
+        e = np.sqrt(np.mean(y[: len(y) // w * w].reshape(-1, w, 2) ** 2, axis=(1, 2)))
+        return np.std(20 * np.log10(e[e > 1e-6]))
+    trim = -18.0 - measure_loudness(x, sr).integrated_lufs  # the working level, as Auto sets it
+    out = {k: _master(tmp_path, x, sr, 0, trim, -6.0, k)[1] for k in (0.0, 0.5, 1.0)}
+    assert air(out[1.0]) > air(out[0.5]) + 1.0
+    assert swing(out[1.0]) < swing(out[0.0]) - 0.3
 
 
 @pytest.mark.parametrize("gain", [0.3, 1.0, 2.5])

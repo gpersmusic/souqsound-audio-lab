@@ -28,8 +28,8 @@ export const PLUGIN_INFO: Record<PluginId, {
 }> = {
   master: { name: 'SouqSound Master', short: 'Master', category: 'mastering', ready: true,
     tagline: tk('Mastering'),
-    blurb: tk('The Lab’s mastering in your DAW: 12 genre profiles, glue compression, mono bass, true-peak limiter and a Learn button that reaches your loudness target.'),
-    features: [tk('12 genre profiles, the same as the Lab'), tk('Learn: plays your song and sets the gain for your loudness target'), tk('True-peak limiter with look-ahead'), tk('A/B at matched loudness')] },
+    blurb: tk('The Lab’s mastering in your DAW: 12 genre profiles, glue compression, mono bass, true-peak limiter and an Auto mode that listens and reaches your loudness target on its own.'),
+    features: [tk('12 genre profiles, the same as the Lab'), tk('Auto: listens while your song plays and keeps it on your loudness target, with one Intensity knob'), tk('True-peak limiter with look-ahead'), tk('A/B at matched loudness')] },
   mix_doctor: { name: 'SouqSound Mix Doctor', short: 'Mix Doctor', category: 'mix', ready: true,
     tagline: tk('Mix diagnosis'),
     blurb: tk('Listens to your mix on the master bus and gives the same diagnosis as the Lab: boomy bass, muddy low mids, harsh highs, off-centre low end, clipping. One click switches on the correction chain.'),

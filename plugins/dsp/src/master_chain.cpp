@@ -23,7 +23,12 @@ void MasterChain::prepare(double sr, int channels, int) {
     pre_.prepare(sr, channels_);
     out_.prepare(sr, channels_);
     tp_.prepare(sr, channels_);
+    for (auto* g : {&lowShelf_, &highShelf_})
+        for (auto& f : *g) f.setSections({BiquadCoefs{}});  // one section each, updated in place
+    gainCoef_ = 1.0 - std::exp(-1.0 / (0.05 * sr));
+    snapGains_ = true;
     lastProfile_ = -1;
+    lastIntensity_ = -1.0;
     set(settings_);
     for (auto* g : {&dc_, &hp_, &lowShelf_, &highShelf_})
         for (auto& f : *g) f.reset();
@@ -33,17 +38,25 @@ void MasterChain::set(const MasterSettings& s) {
     settings_ = s;
     settings_.profile = std::clamp(s.profile, 0, static_cast<int>(kProfiles.size()) - 1);
     const auto& p = profile();
+    const double in = std::clamp(s.intensity, 0.0, 1.0);
+    const double up = std::max(0.0, in - 0.5) * 2.0;  // 0..1 above the profile
+    if (settings_.profile != lastProfile_ || std::fabs(in - lastIntensity_) > 1e-4) {
+        // shelves: the profile's, scaled by the intensity, plus some low end and air above 50 %
+        const double lowDb = p.lowShelfDb * 2.0 * in + 1.0 * up;
+        const double highDb = p.highShelfDb * 2.0 * in + 2.0 * up;
+        const double highHz = p.highShelfHz > 0 ? p.highShelfHz : 10000.0;
+        for (auto& f : lowShelf_) f.setSection(0, nonZero(lowDb) ? lowShelf(80.0, lowDb, sampleRate_) : BiquadCoefs{});
+        for (auto& f : highShelf_) f.setSection(0, nonZero(highDb) ? highShelf(highHz, highDb, sampleRate_) : BiquadCoefs{});
+        lastIntensity_ = in;
+    }
     if (settings_.profile != lastProfile_) {
-        for (auto& f : lowShelf_)
-            f.setSections({nonZero(p.lowShelfDb) ? lowShelf(80.0, p.lowShelfDb, sampleRate_) : BiquadCoefs{}});
-        for (auto& f : highShelf_)
-            f.setSections({nonZero(p.highShelfDb) ? highShelf(p.highShelfHz, p.highShelfDb, sampleRate_) : BiquadCoefs{}});
         stereo_.setBassMono(p.monoBassHz > 0 ? p.monoBassHz : 120.0, p.monoBassHz > 0 ? 1.0 : 0.0);
         limiter_.setReleaseMs(p.limiterReleaseMs);
         lastProfile_ = settings_.profile;
     }
-    // Glue scales the profile's ratio towards 1:1 (0 = no compression)
-    comp_.setParams({p.compThreshold, 1.0 + (p.compRatio - 1.0) * s.glue, p.compAttack, p.compRelease, 6.0, 0.0, 1.0});
+    // Glue and intensity scale the profile's ratio towards 1:1; intensity also moves the threshold
+    comp_.setParams({p.compThreshold - (in - 0.5) * 8.0, 1.0 + (p.compRatio - 1.0) * s.glue * 2.0 * in, p.compAttack,
+                     p.compRelease, 6.0, 0.0, 1.0});
     stereo_.setWidth(s.width);
     limiter_.setCeilingDbtp(s.ceilingDbtp);
 }
@@ -58,17 +71,41 @@ void MasterChain::resetMeters() {
 void MasterChain::process(double* const* ch, int nc, int n) {
     const int c2 = std::min(nc, channels_);
     in_.process(ch, n);
-    const double trim = dbToGain(settings_.inputTrimDb), loud = dbToGain(settings_.loudnessDb);
-    for (int c = 0; c < c2; ++c)
-        for (int i = 0; i < n; ++i) ch[c][i] = hp_[(size_t)c].process(dc_[(size_t)c].process(ch[c][i] * trim));
+    const double trimT = dbToGain(settings_.inputTrimDb), loudT = dbToGain(settings_.loudnessDb);
+    if (snapGains_) {
+        trimGain_ = trimT;
+        loudGain_ = loudT;
+        snapGains_ = false;
+    }
+    // per-sample ramps towards the set gains (each channel runs the same ramp)
+    double t0 = trimGain_, l0 = loudGain_;
+    for (int c = 0; c < c2; ++c) {
+        double t = t0;
+        for (int i = 0; i < n; ++i) {
+            t += (trimT - t) * gainCoef_;
+            ch[c][i] = hp_[(size_t)c].process(dc_[(size_t)c].process(ch[c][i] * t));
+        }
+        trimGain_ = t;
+    }
     if (c2 == 2) stereo_.process(ch[0], ch[1], n);
     comp_.process(ch, c2, n);
-    for (int c = 0; c < c2; ++c)
-        for (int i = 0; i < n; ++i) ch[c][i] = highShelf_[(size_t)c].process(lowShelf_[(size_t)c].process(ch[c][i])) * loud;
+    for (int c = 0; c < c2; ++c) {
+        double l = l0;
+        for (int i = 0; i < n; ++i) {
+            l += (loudT - l) * gainCoef_;
+            ch[c][i] = highShelf_[(size_t)c].process(lowShelf_[(size_t)c].process(ch[c][i])) * l;
+        }
+        loudGain_ = l;
+    }
     pre_.process(ch, n);
     limiter_.process(ch, c2, n);
     out_.process(ch, n);
     tp_.process(ch, n);
+}
+
+double targetLufsFor(int profile, double intensity) {
+    const auto& p = kProfiles[static_cast<size_t>(std::clamp(profile, 0, static_cast<int>(kProfiles.size()) - 1))];
+    return p.targetLufs + (std::clamp(intensity, 0.0, 1.0) - 0.5) * 4.0;
 }
 
 LearnResult learnStep(const MasterSettings& used, const LearnMeasurement& m, double target, LearnHistory& h) {

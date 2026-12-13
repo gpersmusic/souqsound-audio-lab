@@ -113,14 +113,14 @@ int main(int argc, char** argv) {
             writeRaw(argv[3 + o], x);
             return 0;
         }
-        if (cmd == "master") {  // master <in> <out> <sr> <profile> <trim> <glue> <width> <loudness> <ceiling>
+        if (cmd == "master") {  // master <in> <out> <sr> <profile> <trim> <glue> <width> <loudness> <ceiling> [<intensity>]
             auto x = readRaw(argv[2]);
             const double sr = std::atof(argv[4]);
             const size_t frames = x.size() / 2;
             MasterChain mc;
             mc.prepare(sr, 2, 512);
             mc.set({std::atoi(argv[5]), std::atof(argv[6]), std::atof(argv[7]), std::atof(argv[8]),
-                    std::atof(argv[9]), std::atof(argv[10])});
+                    std::atof(argv[9]), std::atof(argv[10]), argc > 11 ? std::atof(argv[11]) : 0.5});
             const size_t lat = static_cast<size_t>(mc.latencySamples());
             std::vector<double> l(frames + lat, 0.0), r(frames + lat, 0.0);
             for (size_t i = 0; i < frames; ++i) { l[i] = x[2 * i]; r[i] = x[2 * i + 1]; }
@@ -134,7 +134,8 @@ int main(int argc, char** argv) {
             std::cout << "{\"input_lufs\":" << num(mc.inputMeter().integratedLufs())
                       << ",\"pre_limiter_lufs\":" << num(mc.preLimiterMeter().integratedLufs())
                       << ",\"output_lufs\":" << num(mc.outputMeter().integratedLufs())
-                      << ",\"true_peak_dbtp\":" << num(mc.truePeakMeter().peakDbtp()) << "}\n";
+                      << ",\"true_peak_dbtp\":" << num(mc.truePeakMeter().peakDbtp())
+                      << ",\"comp_gr_db\":" << mc.compressorGrDb() << "}\n";
             return 0;
         }
         if (cmd == "learn") {  // learn <trim> <loud> <in> <pre> <out> <target> [<h_trim> <h_loud> <h_out>]

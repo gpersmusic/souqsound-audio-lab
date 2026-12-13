@@ -27,12 +27,18 @@ struct MasterSettings {
     double width = 1.0;
     double loudnessDb = 4.0;
     double ceilingDbtp = -1.0;
+    // 0..1 macro. 0.5 is the profile exactly (the Lab's chain). Above, more glue, a lower
+    // threshold, more low end and air, and a louder target; below, a lighter touch.
+    double intensity = 0.5;
 };
+
+// The loudness target of a profile at a given intensity (+-2 LU around the profile's).
+double targetLufsFor(int profile, double intensity);
 
 class MasterChain {
 public:
     void prepare(double sampleRate, int channels, int maxBlock);  // allocates
-    void set(const MasterSettings& s);  // allocates only when the profile changes
+    void set(const MasterSettings& s);  // no allocation
     void resetMeters();
     // in place, `channels` arrays of doubles
     void process(double* const* channels, int numChannels, int frames);
@@ -49,7 +55,11 @@ public:
 private:
     double sampleRate_ = 48000.0;
     int channels_ = 2, lastProfile_ = -1;
+    double lastIntensity_ = -1.0;
     MasterSettings settings_;
+    // gains ramp over ~50 ms so the automatic mode never clicks
+    double trimGain_ = 1.0, loudGain_ = 1.0, gainCoef_ = 0.0;
+    bool snapGains_ = true;
     std::array<Cascade, 2> dc_, hp_, lowShelf_, highShelf_;
     StereoTools stereo_;
     Compressor comp_;

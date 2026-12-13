@@ -10,9 +10,9 @@ const juce::Rectangle<int> kMeters{370, 78, 506, 300};
 
 MasterEditor::MasterEditor(MasterProcessor& p) : AudioProcessorEditor(&p), proc_(p) {
     setLookAndFeel(&look_);
-    learn_.setButtonText(tr("Apprendre"));
-    learn_.getProperties().set("primary", true);
-    resetMeters_.setButtonText(tr("Remettre à zéro"));
+    auto_.setButtonText(tr("AUTO"));
+    auto_.setClickingTogglesState(true);
+    resetMeters_.setButtonText(tr("Réécouter"));
     bypass_.setButtonText(tr("A/B à volume égal"));
     bypass_.setClickingTogglesState(true);
     for (const auto& name : p.params.getParameter("profile")->getAllValueStrings())
@@ -30,29 +30,24 @@ MasterEditor::MasterEditor(MasterProcessor& p) : AudioProcessorEditor(&p), proc_
     knobs_[3].setup(*this, p.params, "Volume", "loudness");
     knobs_[4].setup(*this, p.params, "Plafond", "ceiling");
 
-    learn_.onClick = [this] {
-        if (!proc_.learning) {
-            proc_.learning = true;
-            learn_.setButtonText(tr("Arrêter et appliquer"));
-            status_.setText(tr("Lance la lecture du morceau (ou du passage le plus fort)…"), juce::dontSendNotification);
-        } else {
-            learn_.setButtonText(tr("Apprendre"));
-            const auto gap = proc_.finishLearn();
-            if (!gap) status_.setText(tr("Rien n'a été mesuré : lance la lecture pendant l'apprentissage."), juce::dontSendNotification);
-            else if (std::abs(*gap) <= 0.5) status_.setText(tr("Cible atteinte (écart ") + juce::String(*gap, 1) + " LU).", juce::dontSendNotification);
-            else status_.setText(tr("Réglages appliqués. Écart mesuré ") + juce::String(*gap, 1) + tr(" LU : rejoue une fois pour affiner."), juce::dontSendNotification);
-        }
-    };
-    addAndMakeVisible(learn_);
+    intensity_.setup(*this, p.params, "Intensité", "intensity");
+    intensity_.label.setFont(juce::FontOptions(12.0f, juce::Font::bold).withKerningFactor(0.12f));
+    intensity_.label.setColour(juce::Label::textColourId, T.accent);
+    intensity_.slider.setTextValueSuffix(" %");
+
+    addAndMakeVisible(auto_);
+    autoA_ = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(p.params, "auto", auto_);
     status_.setColour(juce::Label::textColourId, kMuted);
     status_.setFont(juce::FontOptions(13.0f));
-    status_.setText(tr("Choisis un profil, clique sur « Apprendre » et lance la lecture."), juce::dontSendNotification);
     addAndMakeVisible(status_);
 
     addAndMakeVisible(bypass_);
     bypassA_ = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(p.params, "bypass", bypass_);
     addAndMakeVisible(resetMeters_);
-    resetMeters_.onClick = [this] { proc_.resetRequested = true; };
+    resetMeters_.onClick = [this] {
+        proc_.restartAuto();
+        proc_.resetRequested = true;
+    };
 
     addChildComponent(gate_);
     gate_.onLevelChange = [this] { applyEdition(); };
@@ -73,6 +68,26 @@ void MasterEditor::applyEdition() {
     repaint();
 }
 
+// one line that says what Auto is doing, so there is nothing to learn
+void MasterEditor::showAuto() {
+    using S = MasterProcessor::AutoState;
+    const auto st = proc_.autoState.load();
+    const juce::String target = juce::String(proc_.targetLufs(), 1) + " LUFS";
+    juce::String t;
+    switch (st) {
+        case S::off: t = tr("Auto désactivé : règle Entrée et Volume à la main, ou rallume AUTO."); break;
+        case S::waiting: t = tr("AUTO prêt : lance la lecture, j'écoute ton morceau et je le règle tout seul (cible ") + target + ")."; break;
+        case S::listening:
+            t = tr("J'écoute et j'ajuste… ") + juce::String(juce::roundToInt(proc_.autoProgress * 100.0f)) + tr(" %. Cible ") + target + ".";
+            break;
+        case S::locked:
+            t = tr("Calé sur la cible ") + target + tr(". Je continue d'écouter. Monte l'Intensité pour un son plus dense et plus brillant.");
+            break;
+    }
+    if (status_.getText() != t) status_.setText(t, juce::dontSendNotification);
+    auto_.getProperties().set("primary", auto_.getToggleState());
+}
+
 MasterEditor::~MasterEditor() {
     stopTimer();
     setLookAndFeel(nullptr);
@@ -85,6 +100,7 @@ void MasterEditor::timerCallback() {
     tp_ = proc_.meters.truePeak;
     comp_ = proc_.meters.compGr;
     lim_ = proc_.meters.limiterGr;
+    showAuto();
     repaint(kDial);
     repaint(kMeters);
 }
@@ -153,19 +169,21 @@ void MasterEditor::resized() {
     gate_.setBounds(getLocalBounds());
     gate_.toFront(false);
     auto top = juce::Rectangle<int>(24, 22, 852, 36);
-    learn_.setBounds(top.removeFromRight(190));
+    auto_.setBounds(top.removeFromRight(150));
     top.removeFromRight(10);
     bypass_.setBounds(top.removeFromRight(180));
     top.removeFromRight(10);
-    resetMeters_.setBounds(top.removeFromRight(150));
+    resetMeters_.setBounds(top.removeFromRight(130));
 
     auto strip = juce::Rectangle<int>(24, 394, 852, 150).reduced(18, 12);
-    auto left = strip.removeFromLeft(220);
+    auto left = strip.removeFromLeft(200);
     left.removeFromTop(36);
     profileL_.setBounds(left.removeFromTop(18));
     profile_.setBounds(left.removeFromTop(34));
     strip.removeFromLeft(10);
+    intensity_.place(strip.removeFromLeft(140));
+    strip.removeFromLeft(10);
     const int w = strip.getWidth() / static_cast<int>(knobs_.size());
-    for (auto& k : knobs_) k.place(strip.removeFromLeft(w));
+    for (auto& k : knobs_) k.place(strip.removeFromLeft(w).reduced(0, 14));
     status_.setBounds(24, 554, 852, 30);
 }

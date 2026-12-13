@@ -15,13 +15,15 @@
 //   input trim (brings the mix to the -18 LUFS working level the profiles expect)
 //   -> DC removal -> 25 Hz high-pass -> mono bass -> glue compressor -> tone shelves
 //   -> loudness gain -> look-ahead true-peak limiter
-// "Learn" measures the input and the output while the song plays, then sets the
-// trim and the loudness gain so the output reaches the profile's target. The
-// offline Lab searches that gain exactly over the whole file; here a second
-// learn pass refines it.
-class MasterProcessor : public juce::AudioProcessor {
+// "Auto" listens while the song plays: short passes measure the input and the output,
+// then set the trim and the loudness gain so the output reaches the target (the
+// offline Lab searches that gain exactly over the whole file; here each pass refines
+// it). Once on target it keeps listening and only corrects a real drift (another
+// song, another section much louder). "Intensity" is the one creative control.
+class MasterProcessor : public juce::AudioProcessor, private juce::Timer {
 public:
     MasterProcessor();
+    ~MasterProcessor() override { stopTimer(); }
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -53,17 +55,22 @@ public:
         std::atomic<float> compGr{0.0f}, limiterGr{0.0f};
     } meters;
     std::atomic<bool> resetRequested{false};
-    std::atomic<bool> learning{false};
+
+    // what Auto is doing, for the editor
+    enum class AutoState { off, waiting, listening, locked };
+    std::atomic<AutoState> autoState{AutoState::off};
+    std::atomic<float> autoProgress{0.0f};  // of the current pass
+    std::atomic<float> autoGap{0.0f};       // LU, after the last pass
+    void restartAuto();                     // message thread
 
     double targetLufs() const;
     bool isSE() const { return licence.level() == souqlic::Level::se; }
     static bool seProfile(int index);
-    // message thread: apply what the last learn pass measured; returns the gap to the target in LU
-    std::optional<double> finishLearn();
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout layout();
     souq::MasterSettings currentSettings() const;
+    void timerCallback() override;  // runs the Auto passes on the message thread
 
     double sampleRate_ = 48000.0;
     souq::MasterChain chain_;
@@ -73,5 +80,10 @@ private:
     std::vector<float> dry_;  // latency-aligned dry signal for level-matched bypass
     int dryPos_ = 0;
     int samplesSinceIntegrated_ = 0;
-    bool wasLearning_ = false;
+    std::atomic<long long> musicSamples_{0};  // samples with signal, counted by the audio thread
+    // Auto, message thread only
+    int passes_ = 0;
+    long long passStart_ = 0;
+    double lastInput_ = NAN;
+    juce::String lastKey_;
 };

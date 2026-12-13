@@ -8,7 +8,9 @@ MasterProcessor::MasterProcessor()
     : AudioProcessor(BusesProperties()
                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      params(*this, nullptr, "SouqSoundMaster", layout()) {}
+      params(*this, nullptr, "SouqSoundMaster", layout()) {
+    startTimerHz(5);
+}
 
 APVTS::ParameterLayout MasterProcessor::layout() {
     juce::StringArray names;
@@ -28,6 +30,10 @@ APVTS::ParameterLayout MasterProcessor::layout() {
                                                       juce::NormalisableRange<float>(-6.0f, 0.0f, 0.1f), -1.0f,
                                                       juce::AudioParameterFloatAttributes().withLabel("dBTP")));
     l.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"bypass", 1}, "Level-matched bypass", false));
+    l.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"auto", 1}, "Auto", true));
+    l.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"intensity", 1}, "Intensity",
+                                                      juce::NormalisableRange<float>(0.0f, 100.0f, 1.0f), 50.0f,
+                                                      juce::AudioParameterFloatAttributes().withLabel("%")));
     return l;
 }
 
@@ -38,7 +44,8 @@ bool MasterProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
 }
 
 double MasterProcessor::targetLufs() const {
-    return souq::kProfiles[static_cast<size_t>(currentSettings().profile)].targetLufs;
+    const auto s = currentSettings();
+    return souq::targetLufsFor(s.profile, s.intensity);
 }
 
 bool MasterProcessor::seProfile(int index) {
@@ -52,7 +59,8 @@ bool MasterProcessor::seProfile(int index) {
 
 souq::MasterSettings MasterProcessor::currentSettings() const {
     auto v = [this](const char* id) { return static_cast<double>(params.getRawParameterValue(id)->load()); };
-    souq::MasterSettings s{static_cast<int>(v("profile")), v("input"), v("glue"), v("width"), v("loudness"), v("ceiling")};
+    souq::MasterSettings s{static_cast<int>(v("profile")), v("input"), v("glue"), v("width"), v("loudness"), v("ceiling"),
+                           v("intensity") / 100.0};
     if (isSE()) {
         if (!seProfile(s.profile)) s.profile = 0;
         s.glue = 1.0;
@@ -77,17 +85,18 @@ void MasterProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     if (!licence.allowed()) return;
     const int n = buffer.getNumSamples();
     const int ch = juce::jmin(2, buffer.getNumChannels());
-    const bool learn = learning.load();
-    if (resetRequested.exchange(false) || (learn && !wasLearning_)) chain_.resetMeters();  // a learn pass starts fresh
-    wasLearning_ = learn;
+    if (resetRequested.exchange(false)) chain_.resetMeters();  // an Auto pass starts fresh
 
     chain_.set(currentSettings());
     if (work_.getNumSamples() < n) work_.setSize(2, n, false, false, true);  // only if the host exceeds its block size
     double* io[2] = {work_.getWritePointer(0), work_.getWritePointer(1)};
+    float peak = 0.0f;
     for (int c = 0; c < ch; ++c) {
         const float* src = buffer.getReadPointer(c);
         for (int i = 0; i < n; ++i) io[c][i] = src[i];
+        peak = std::max(peak, buffer.getMagnitude(c, 0, n));
     }
+    if (peak > 1.0e-3f) musicSamples_ += n;  // above -60 dBFS: the song is playing
     chain_.process(io, ch, n);
 
     // dry path delayed by the same latency, for a level-matched comparison
@@ -121,19 +130,59 @@ void MasterProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     }
 }
 
-std::optional<double> MasterProcessor::finishLearn() {
-    learning = false;
+void MasterProcessor::restartAuto() {
+    passes_ = 0;
+    passStart_ = musicSamples_.load();
+    learnHistory_ = {};
+    lastInput_ = NAN;
+    resetRequested = true;
+}
+
+void MasterProcessor::timerCallback() {
+    if (params.getRawParameterValue("auto")->load() < 0.5f || !licence.allowed()) {
+        autoState = AutoState::off;
+        return;
+    }
+    // a new profile, intensity or ceiling changes the curve: listen again from scratch
+    const auto s = currentSettings();
+    const juce::String key = juce::String(s.profile) + "|" + juce::String(s.intensity, 3) + "|" + juce::String(s.glue, 3)
+                           + "|" + juce::String(s.width, 3) + "|" + juce::String(s.ceilingDbtp, 2);
+    if (key != lastKey_ || autoState == AutoState::off) {
+        lastKey_ = key;
+        restartAuto();
+        autoState = AutoState::waiting;
+    }
+    // short passes first, so it converges in under 20 s of music, then longer ones to watch for drift
+    static constexpr double kPassSeconds[] = {4.0, 6.0, 8.0, 15.0};
+    const double need = kPassSeconds[std::min(passes_, 3)] * sampleRate_;
+    const long long heard = musicSamples_.load() - passStart_;
+    autoProgress = static_cast<float>(juce::jlimit(0.0, 1.0, static_cast<double>(heard) / need));
+    if (heard == 0) {
+        if (autoState != AutoState::locked) autoState = AutoState::waiting;
+        return;
+    }
+    if (autoState == AutoState::waiting) autoState = AutoState::listening;
+    if (static_cast<double>(heard) < need) return;
+
     const double in = meters.inputIntegrated.load(), pre = preLimiterIntegrated_.load(), out = meters.integrated.load();
-    if (!std::isfinite(in) || !std::isfinite(pre) || !std::isfinite(out)) return std::nullopt;  // too little was played
-    const auto r = souq::learnStep(currentSettings(), {in, pre, out}, targetLufs(), learnHistory_);
+    passStart_ = musicSamples_.load();
+    resetRequested = true;
+    if (!std::isfinite(in) || !std::isfinite(pre) || !std::isfinite(out)) return;
+    if (std::isfinite(lastInput_) && std::abs(in - lastInput_) > 4.0) learnHistory_ = {};  // another song
+    lastInput_ = in;
+    const double target = targetLufs(), gap = target - out;
+    autoGap = static_cast<float>(gap);
+    ++passes_;
+    if (autoState == AutoState::locked && std::abs(gap) <= 1.0) return;  // on target: leave it alone
+    const auto r = souq::learnStep(s, {in, pre, out}, target, learnHistory_);
     auto set = [this](const char* id, double v) {
         auto* p = params.getParameter(id);
         p->setValueNotifyingHost(p->convertTo0to1(static_cast<float>(v)));
     };
     set("input", r.inputTrimDb);
     set("loudness", r.loudnessDb);
-    resetRequested = true;
-    return r.gapLu;
+    lastKey_ = key;  // our own trim and loudness changes are not a restart
+    autoState = (std::abs(gap) <= 0.5 && passes_ >= 2) ? AutoState::locked : AutoState::listening;
 }
 
 juce::AudioProcessorEditor* MasterProcessor::createEditor() { return new MasterEditor(*this); }
