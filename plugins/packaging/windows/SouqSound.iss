@@ -1,4 +1,4 @@
-; SouqSound Plugins installer for Windows (Inno Setup 6).
+﻿; SouqSound Plugins installer for Windows (Inno Setup 6).
 ; Built by the Plugins workflow: ISCC /DAppVersion=<v> /DDist=<folder with the .vst3> /DOut=<folder>
 ; The user picks the plugins and the VST3 folder (default: C:\Program Files\Common Files\VST3).
 
@@ -43,6 +43,10 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 [CustomMessages]
 fr.DirLabel=Dossier VST3 de ton DAW (celui que ton logiciel analyse) :
 en.DirLabel=VST3 folder of your DAW (the one it scans):
+fr.FullInstallation=Installation complète (les 4 plugins)
+en.FullInstallation=Full installation (all 4 plugins)
+fr.CustomInstallation=Installation personnalisée
+en.CustomInstallation=Custom installation
 
 [Types]
 Name: "full"; Description: "{cm:FullInstallation}"
