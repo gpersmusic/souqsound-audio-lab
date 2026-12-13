@@ -131,8 +131,10 @@ def apply_checkout(session: dict) -> str | None:
 
 
 # ------------------------------------------------------------------ downloads
-# zips of the plugin bundles for now (unsigned); signed .exe / .pkg installers later
-INSTALLERS = {"windows": "SouqSound-Plugins-{v}-Windows.zip", "macos": "SouqSound-Plugins-{v}-macOS.zip"}
+# installers: .exe (Windows, choice of VST3 folder) and .pkg (macOS, VST3 and/or AU);
+# the first releases (up to 0.1.0.28) were zips
+INSTALLERS = {"windows": ("SouqSound-Plugins-{v}-Windows.exe", "SouqSound-Plugins-{v}-Windows.zip"),
+              "macos": ("SouqSound-Plugins-{v}-macOS.pkg", "SouqSound-Plugins-{v}-macOS.zip")}
 
 
 def downloads(user_id, storage, version: str | None) -> dict:
@@ -141,9 +143,14 @@ def downloads(user_id, storage, version: str | None) -> dict:
     ent = entitlements(user_id)
     allowed = any(ent["access"].values())
     out = {}
-    for os_name, pattern in INSTALLERS.items():
-        key = f"plugins/releases/{version}/{pattern.format(v=version)}" if version else None
-        ready = bool(key) and storage.exists(key)
+    for os_name, patterns in INSTALLERS.items():
+        name, key, ready = None, None, False
+        for pattern in patterns:
+            name = pattern.format(v=version)
+            key = f"plugins/releases/{version}/{name}" if version else None
+            ready = bool(key) and storage.exists(key)
+            if ready:
+                break
         out[os_name] = {"available": ready, "version": version if ready else None,
-                        "url": storage.presign_get(key, download_name=pattern.format(v=version)) if ready and allowed else None}
+                        "url": storage.presign_get(key, download_name=name) if ready and allowed else None}
     return {"allowed": allowed, "installers": out}

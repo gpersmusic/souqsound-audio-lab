@@ -131,7 +131,7 @@ def test_installers_are_signed_links_for_licence_holders(client_as, make_user, m
     version = f"0.9.{uuid.uuid4().hex[:6]}"
     cfg = dataclasses.replace(api.get_settings(), plugin_version=version)
     monkeypatch.setattr(api, "get_settings", lambda: cfg)
-    api.storage.put_bytes(f"plugins/releases/{version}/SouqSound-Plugins-{version}-Windows.zip", b"PK installer")
+    api.storage.put_bytes(f"plugins/releases/{version}/SouqSound-Plugins-{version}-Windows.exe", b"MZ installer")
     free = client_as(make_user()).get("/v1/plugins/me").json()["downloads"]
     assert free["installers"]["windows"]["available"] is True and free["installers"]["windows"]["url"] is None
     owner = make_user()
@@ -142,4 +142,4 @@ def test_installers_are_signed_links_for_licence_holders(client_as, make_user, m
     url = d["windows"]["url"]
     assert d["windows"]["version"] == version and "sig=" in url
     r = c.get(url.replace("http://testserver", ""))
-    assert r.status_code == 200 and r.content == b"PK installer"
+    assert r.status_code == 200 and r.content == b"MZ installer"

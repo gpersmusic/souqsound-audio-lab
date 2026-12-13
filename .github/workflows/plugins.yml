@@ -79,15 +79,20 @@ jobs:
         with:
           name: SouqSound-Plugins-${{ runner.os }}-unsigned
           path: dist
-      - name: Package for the site
+      - name: Installers for the site
         if: runner.os != 'Linux'
         shell: bash
         run: |
-          mkdir -p pkg && cp plugins/packaging/README-${{ runner.os }}.txt dist/LISEZ-MOI.txt
+          set -euo pipefail
+          V="$(sed -nE 's/^project\(SouqSoundPlugins VERSION ([0-9.]+).*/\1/p' plugins/CMakeLists.txt).${{ github.run_number }}"
+          mkdir -p pkg
           if [ "$RUNNER_OS" = "macOS" ]; then
-            ditto -c -k --sequesterRsrc dist "pkg/SouqSound-Plugins-macOS.zip"
+            plugins/packaging/macos/build-pkg.sh dist "$V" pkg
           else
-            (cd dist && 7z a -tzip -r "../pkg/SouqSound-Plugins-Windows.zip" . > /dev/null)
+            ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+            [ -x "$ISCC" ] || { choco install innosetup -y --no-progress > /dev/null; }
+            "$ISCC" //Q "//DAppVersion=$V" "//DDist=$(cygpath -w "$PWD/dist")" "//DOut=$(cygpath -w "$PWD/pkg")" \
+              plugins/packaging/windows/SouqSound.iss
           fi
           ls -la pkg
       - if: runner.os != 'Linux'
@@ -121,9 +126,9 @@ jobs:
           openssl pkey -in eph.pem -pubout -out out/release.pub.pem
           openssl pkeyutl -derive -inkey eph.pem -peerkey deploy/plugin-release.pub.pem -out shared.bin
           KEY="$(sha256sum shared.bin | cut -d' ' -f1)"
-          for OS in Windows macOS; do
+          for F in Windows.exe macOS.pkg; do
             openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass "pass:$KEY" \
-              -in "pkg/SouqSound-Plugins-$OS.zip" -out "out/SouqSound-Plugins-$V-$OS.zip.enc"
+              -in "pkg/SouqSound-Plugins-$F" -out "out/SouqSound-Plugins-$V-$F.enc"
           done
           rm -f eph.pem shared.bin
           (cd out && sha256sum * > SHA256SUMS)
