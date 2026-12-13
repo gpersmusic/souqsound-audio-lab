@@ -17,6 +17,7 @@ plugins/
   room/        SouqSound Room
   vocalstyles/ SouqSound Vocal Styles
   keys/        SouqSound Keys (instrument)
+  beats/       SouqSound Beats (instrument)
 ```
 
 ## Build
@@ -101,6 +102,16 @@ piano (two-operator FM with a tine), oriental lead (mono, glide, vibrato that
 comes in after the attack) and accordion (detuned musette reeds, bellows
 formant). Twelve presets, named after uses. `tests/test_instruments.py` checks
 the tuning of every model to 5 cents, levels, release and glide.
+
+**SouqSound Beats** (`dsp/beats`): ten synthesised pads (kick, 808, snare, clap,
+closed and open hats, darbuka doum and tak, bendir with its snares, riq) and
+eight grooves written from the darbuka's spoken rhythms (maqsoum, baladi,
+saïdi, malfuf, chaabi 6/8, raï, trap, mahraganat). The grooves follow the host
+transport; standalone, a Play button runs them at the plugin's tempo. The 808
+plays the maqam's notes (MIDI 24 to 35) and glides from a sounding note to the
+next. Notes: 36 kick, 37 808, 38 snare, 39 clap, 42 hat, 46 open hat, 47 doum,
+48 tak, 50 bendir, 51 riq. Tests check each pad's level and tail, the 808's
+tuning and glide, groove timing and swing.
 
 ## Sign-in and licences
 

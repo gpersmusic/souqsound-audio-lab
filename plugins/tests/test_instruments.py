@@ -100,3 +100,103 @@ def test_brightness_adds_highs(tmp_path):
         f = np.fft.rfftfreq(SR - SR // 4, 1 / SR)
         return s[f > 3000].sum() / s.sum()
     assert highs(1.0) > 1.5 * highs(0.1)
+
+
+# --- SouqSound Beats ---------------------------------------------------------------
+KICK, BASS808, SNARE, CLAP, HAT, OPENHAT, DOUM, TAK, BENDIR, RIQ = 36, 37, 38, 39, 42, 46, 47, 48, 50, 51
+FREE_KIT = 9  # preset without a groove, equal temperament on C
+
+
+def beatseq(tmp: Path, hits, total=3.0, preset=FREE_KIT, *over):
+    out = tmp / "beats.f64"
+    ev = ",".join(f"{t}:{n}:{v}" for t, n, v in hits)
+    j = json.loads(cli("beatseq", out, SR, preset, total, ev, *over))
+    return np.fromfile(out, dtype="<f8").reshape(-1, 2), j
+
+
+def groove(tmp: Path, preset, bpm, seconds, *over):
+    out = tmp / "groove.f64"
+    j = json.loads(cli("beats", out, SR, preset, bpm, seconds, *over))
+    return np.fromfile(out, dtype="<f8").reshape(-1, 2), j
+
+
+def f0_low(x: np.ndarray, start: float, end: float) -> float:
+    """Fundamental of a bass (25..200 Hz) by autocorrelation."""
+    y = x[int(start * SR):int(end * SR)].mean(axis=1)
+    y = y - y.mean()
+    n = len(y)
+    ac = np.fft.irfft(np.abs(np.fft.rfft(y, 2 * n)) ** 2)[:n]
+    lo, hi = SR // 200, SR // 25
+    k = lo + int(np.argmax(ac[lo:hi]))
+    a, b, c = ac[k - 1], ac[k], ac[k + 1]
+    return SR / (k + 0.5 * (a - c) / (a - 2 * b + c))
+
+
+def centroid(x: np.ndarray) -> float:
+    y = x[: SR // 2].mean(axis=1)
+    s = np.abs(np.fft.rfft(y))
+    f = np.fft.rfftfreq(len(y), 1 / SR)
+    return float((s * f).sum() / s.sum())
+
+
+@pytest.mark.parametrize("note", [KICK, BASS808, SNARE, CLAP, HAT, OPENHAT, DOUM, TAK, BENDIR, RIQ, 26])
+def test_beats_pads_are_clean_and_end(tmp_path, note):
+    y, j = beatseq(tmp_path, [(0, note, 1.0)], total=3.5)
+    assert np.isfinite(y).all()
+    assert 0.05 < np.abs(y).max() < 1.0
+    assert np.abs(y[-SR // 4:]).max() < 1e-3
+    assert j["active"] == 0
+
+
+def test_darbuka_doum_is_low_and_tak_is_high(tmp_path):
+    doum, _ = beatseq(tmp_path, [(0, DOUM, 1.0)], total=1.0)
+    tak, _ = beatseq(tmp_path, [(0, TAK, 1.0)], total=1.0)
+    assert centroid(doum) < 600 < 1500 < centroid(tak)
+
+
+@pytest.mark.parametrize("note,maqam,tonic,tune,expected", [
+    (26, EQUAL, 0, 0, 26), (28, RAST, 0, 0, 27.5), (26, BAYATI, 2, 0, 26), (24, EQUAL, 0, 3, 27)])
+def test_808_plays_in_tune(tmp_path, note, maqam, tonic, tune, expected):
+    """The 808 under the drums sits on the maqam's notes, quarter tones included."""
+    y, _ = beatseq(tmp_path, [(0, note, 1.0)], 1.0, FREE_KIT, maqam, tonic, tune, 0.8)
+    assert abs(cents(f0_low(y, 0.1, 0.7), midi_hz(expected))) < 5
+
+
+def test_808_slides_to_the_next_note(tmp_path):
+    """A note on a sounding 808 glides there and stays."""
+    y, _ = beatseq(tmp_path, [(0, 26, 1.0), (0.6, 33, 1.0)], 1.6, 7, EQUAL, 2, 0, 0.9)
+    assert abs(cents(f0_low(y, 0.9, 1.5), midi_hz(33))) < 5
+
+
+@pytest.mark.parametrize("preset", range(10))
+def test_beats_presets_stay_below_full_scale(tmp_path, preset):
+    y, j = groove(tmp_path, preset, 128, 4.0)
+    assert np.isfinite(y).all()
+    assert np.abs(y).max() < 1.0
+    if preset != FREE_KIT:
+        assert np.abs(y).max() > 0.1
+        assert j["steps"] == int(4.0 * 128 / 60 * 4) + 1 or j["steps"] == int(4.0 * 128 / 60 * 4)
+
+
+def test_groove_starts_on_the_first_beat_and_follows_the_tempo(tmp_path):
+    y, j = groove(tmp_path, 0, 120, 2.0, 1, 0, 0)  # maqsoum: kick + doum on steps 0 and 8
+    lows = np.abs(y.mean(axis=1))
+    assert lows[: SR // 50].max() > 0.1
+    # step 8 at 120 bpm is 1.0 s: quiet just before, loud just after
+    assert lows[int(1.005 * SR):int(1.03 * SR)].max() > 3 * lows[int(0.97 * SR):int(0.999 * SR)].max()
+    assert j["steps"] == 16
+
+
+def test_swing_delays_the_off_sixteenths(tmp_path):
+    """Mahraganat's riq plays every sixteenth: with swing the odd ones come a third of a step later."""
+    straight, _ = groove(tmp_path, 8, 120, 1.0, 8, 0.0, 0)
+    swung, _ = groove(tmp_path, 8, 120, 1.0, 8, 1.0, 0)
+    step = int(0.125 * SR)
+    assert np.allclose(straight[:step], swung[:step])
+
+    def highs(x, a, b):
+        s = np.abs(np.fft.rfft(x[a:b].mean(axis=1)))
+        f = np.fft.rfftfreq(b - a, 1 / SR)
+        return s[f > 5000].sum()
+    early = (step + 200, step + step // 3 - 200)
+    assert highs(swung, *early) < 0.6 * highs(straight, *early)
