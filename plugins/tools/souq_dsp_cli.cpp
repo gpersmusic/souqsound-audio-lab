@@ -15,6 +15,10 @@
 //   souq_dsp_cli keys <out> <sr> <model> <maqam> <tonic> <notes,comma> <held_s> <total_s> [<tone> <vibrato>]
 //     (stereo; JSON with the voices still sounding at the end)
 //   souq_dsp_cli keysseq <out> <sr> <preset> <total_s> <start:note:len,...>  -> a phrase with a preset (stereo)
+//   souq_dsp_cli beats <out> <sr> <preset> <bpm> <seconds> [<groove> <swing> <humanize>]
+//     (the preset's groove playing from bar 1; stereo; JSON with the step count fired)
+//   souq_dsp_cli beatseq <out> <sr> <preset> <seconds> <time:note:velocity,...> [<maqam> <tonic> <tune> <decay>]
+//     (hits as MIDI notes, transport stopped; stereo; JSON with the voices still sounding)
 //   souq_dsp_cli maqam <maqam> <tonic> <note>             -> cents offset and frequency
 //   souq_dsp_cli compressor <in> <out> <sr> <ch> <thr> <ratio> <att> <rel> <knee> <makeup> <mix>
 #include <cmath>
@@ -36,6 +40,7 @@
 #include "souq/correction_chain.h"
 #include "souq/room_correction.h"
 #include "souq/vocal.h"
+#include "souq/beats.h"
 #include "souq/keys.h"
 #include "souq/maqam.h"
 #include <algorithm>
@@ -189,6 +194,57 @@ int main(int argc, char** argv) {
             std::vector<double> y(static_cast<size_t>(total) * 2);
             for (size_t i = 0; i < static_cast<size_t>(total); ++i) { y[2 * i] = l[i]; y[2 * i + 1] = r[i]; }
             writeRaw(argv[2], y);
+            return 0;
+        }
+        if (cmd == "beats" || cmd == "beatseq") {
+            const double sr = std::atof(argv[3]);
+            BeatsParams bp = kBeatsPresets[static_cast<size_t>(std::clamp(std::atoi(argv[4]), 0, static_cast<int>(kBeatsPresets.size()) - 1))].p;
+            const bool seq = cmd == "beats";
+            const double bpm = seq ? std::atof(argv[5]) : 120.0;
+            const int total = static_cast<int>(std::atof(argv[seq ? 6 : 5]) * sr);
+            struct Ev { int at; int note; double vel; };
+            std::vector<Ev> ev;
+            if (seq) {
+                bp.humanize = 0.0;
+                if (argc > 7) bp.groove = static_cast<Groove>(std::atoi(argv[7]));
+                if (argc > 8) bp.swing = std::atof(argv[8]);
+                if (argc > 9) bp.humanize = std::atof(argv[9]);
+            } else {
+                std::stringstream ss(argv[6]);
+                for (std::string t; std::getline(ss, t, ',');) {
+                    double a = 0, v = 0;
+                    int note = 0;
+                    if (std::sscanf(t.c_str(), "%lf:%d:%lf", &a, &note, &v) == 3) ev.push_back({static_cast<int>(a * sr), note, v});
+                }
+                std::sort(ev.begin(), ev.end(), [](const Ev& x, const Ev& y) { return x.at < y.at; });
+                if (argc > 7) bp.maqam = static_cast<Maqam>(std::atoi(argv[7]));
+                if (argc > 8) bp.tonic = std::atoi(argv[8]);
+                if (argc > 9) bp.tune = std::atof(argv[9]);
+                if (argc > 10) bp.decay = std::atof(argv[10]);
+            }
+            BeatsEngine e;
+            e.prepare(sr);
+            e.set(bp);
+            std::vector<float> l(static_cast<size_t>(total), 0.0f), r(static_cast<size_t>(total), 0.0f);
+            int pos = 0, steps = 0, lastStep = -1;
+            size_t k = 0;
+            while (pos < total) {
+                while (k < ev.size() && ev[k].at <= pos) {
+                    e.noteOn(ev[k].note, ev[k].vel);
+                    ++k;
+                }
+                int end = total;
+                if (k < ev.size()) end = std::min(end, std::max(pos + 1, ev[k].at));
+                const int len = std::min(seq ? 64 : 256, end - pos);
+                if (seq) e.setClock(true, pos / sr * bpm / 60.0, bpm);
+                e.render(l.data() + pos, r.data() + pos, len);
+                if (e.currentStep() != lastStep) { lastStep = e.currentStep(); ++steps; }
+                pos += len;
+            }
+            std::vector<double> y(static_cast<size_t>(total) * 2);
+            for (size_t i = 0; i < static_cast<size_t>(total); ++i) { y[2 * i] = l[i]; y[2 * i + 1] = r[i]; }
+            writeRaw(argv[2], y);
+            std::cout << "{\"active\":" << e.activeVoices() << ",\"steps\":" << steps << "}\n";
             return 0;
         }
         if (cmd == "maqam") {

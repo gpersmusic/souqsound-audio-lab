@@ -20,7 +20,7 @@ PLUGINS: dict[str, dict] = {
     "vocal_styles": {"name": "SouqSound Vocal Styles", "price": 9900, "released": True},
     # instruments
     "keys": {"name": "SouqSound Keys", "price": 4900, "released": True},
-    "beats": {"name": "SouqSound Beats", "price": 4900, "released": False},
+    "beats": {"name": "SouqSound Beats", "price": 4900, "released": True},
     "strings": {"name": "SouqSound Strings", "price": 5900, "released": False},
     "chop": {"name": "SouqSound Chop", "price": 3900, "released": False},
     "synth": {"name": "SouqSound Synth", "price": 5900, "released": False},
