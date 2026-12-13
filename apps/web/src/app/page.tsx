@@ -10,7 +10,7 @@ import { PluginsSection } from '@/components/home/plugins-section'
 import { Logo, LogoMark } from '@/components/logo'
 import { Input } from '@/components/ui/input'
 import { ApiError } from '@/lib/api'
-import { checkoutError, euros, PLAN_NAME, planPrice, publicPlans, readPending, savePending, startCheckout, type Interval, type Pending, type Plan } from '@/lib/billing'
+import { checkoutError, type CreditPack, euros, PLAN_NAME, planPrice, publicPlans, readPending, savePending, startCheckout, type Interval, type Pending, type Plan } from '@/lib/billing'
 import { createClient } from '@/lib/supabase/client'
 import { LanguageSwitcher } from '@/components/language-switcher'
 import { useI18n } from '@/lib/i18n/client'
@@ -93,6 +93,7 @@ export default function Home() {
   const [choice, setChoice] = useState<Plan['id']>('professional')
   const [souqsound, setSouqsound] = useState(false)
   const [discount, setDiscount] = useState(20)
+  const [packs, setPacks] = useState<CreditPack[]>([])
   const [signedIn, setSignedIn] = useState<boolean | null>(null)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -104,6 +105,7 @@ export default function Home() {
   useEffect(() => {
     publicPlans().then((r) => {
       setPlans(r.plans)
+      setPacks(r.credit_packs ?? [])
       setOpen(r.payments_open)
       setDiscount(r.souqsound_discount_pct ?? 20)
       if (!r.payments_open) setChoice('free')  // paid plans cannot be chosen until payments open
@@ -327,6 +329,14 @@ export default function Home() {
               )
             })}
           </div>
+          {packs.length === 3 && (
+          <p className="mt-6 text-center text-sm text-fg-muted">
+            {t('No subscription? Masters by the song: {single} for one song, {ep} for an EP ({ep_n} songs), {album} for an album ({album_n} songs).', {
+              single: euros(packs[0].price_cents, locale), ep: euros(packs[1].price_cents, locale), ep_n: packs[1].credits,
+              album: euros(packs[2].price_cents, locale), album_n: packs[2].credits })}{' '}
+            <Link href="/settings#credits" className="font-semibold text-brand hover:underline">{t('Buy masters')}</Link>
+          </p>
+          )}
           <details className="group mt-8 rounded-2xl border border-ink-600">
             <summary className="flex cursor-pointer list-none items-center justify-center gap-2 rounded-2xl py-4 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand [&::-webkit-details-marker]:hidden">
               {t('Compare the plans')}

@@ -263,7 +263,7 @@ def download_url(file_id: uuid.UUID, user: User = Depends(current_user)):
     if f["status"] != "ready":
         raise err(409, "not_ready", "The file is not ready.")
     if f["role"] in ("render", "master"):
-        _billing_check(user, "download_processed")
+        _billing_check(user, "download_processed", f=f)
     name = download_name(f["original_filename"], f["role"])
     return {"url": storage.presign_get(f["storage_key"], download_name=name), "filename": name,
             "format": f["format"], "bit_depth": f["bit_depth"], "size_bytes": f["size_bytes"]}
@@ -278,7 +278,7 @@ def export_file(file_id: uuid.UUID, body: ExportIn, user: User = Depends(current
     f = owned_file(user, file_id)
     if f["status"] != "ready":
         raise err(409, "not_ready", "The file is not ready.")
-    _billing_check(user, "export", body.format)
+    _billing_check(user, "export", body.format, f=f)
     return job_out(_new_job(user, f["id"], "export", {"format": body.format}))
 
 
@@ -540,7 +540,7 @@ def start_master(file_id: uuid.UUID, body: MasterIn, user: User = Depends(curren
     if f["role"] not in ("original", "render", "master"):
         raise err(422, "not_masterable", "Exports cannot be mastered again; master the render or the original.")
     s = _master_settings(body)
-    _billing_check(user, "process")
+    paid_by = _billing_check(user, "process")
     label = (body.profile_name or PROFILES.get(body.profile or "", {}).get("name") or "Custom").strip()[:120]
     # the stored chain records the whole master, final limiter included
     record = s.chain + [{"type": "limiter", "params": {"ceiling_dbtp": s.ceiling_dbtp,
@@ -554,13 +554,15 @@ def start_master(file_id: uuid.UUID, body: MasterIn, user: User = Depends(curren
     params = {"chain_id": str(row["id"]), "profile": body.profile, "profile_name": label,
               "target_lufs": s.target_lufs, "ceiling_dbtp": s.ceiling_dbtp,
               "limiter_release_ms": s.limiter_release_ms, "chain": s.chain}
+    if paid_by == "credit":  # beyond the plan's allowance: spends one master credit
+        params["credit"] = "1"
     return job_out(_new_job(user, f["id"], "master", params))
 
 
 # ------------------------------------------------------------------ billing
-def _billing_check(user: User, action: str, export_format: str | None = None) -> None:
+def _billing_check(user: User, action: str, export_format: str | None = None, f: dict | None = None) -> str | None:
     try:
-        billing.check(user.id, action, export_format)
+        return billing.check(user.id, action, export_format, f)
     except billing.BillingError as e:
         raise err(e.status, e.code, e.message)
 
@@ -575,6 +577,7 @@ class CheckoutIn(BaseModel):
 def billing_plans():
     """Public: the offers shown on the home page."""
     return {"plans": billing.public_plans(), "currency": "EUR", "vat_included": True,
+            "credit_packs": billing.public_credit_packs(),
             "souqsound_discount_pct": billing.SOUQSOUND_DISCOUNT_PCT, "payments_open": billing.configured()}
 
 
@@ -588,7 +591,7 @@ def billing_me(user: User = Depends(current_user)):
                                                   "scope": scope, "export_formats": plan["export_formats"],
                                                   "download_processed": plan["download_processed"],
                                                   "corrections": plan.get("corrections", True)},
-            "usage": billing.usage(user.id, scope), "enforced": billing.get_settings().billing_enforced,
+            "usage": billing.usage(user.id, scope), "credits": billing.credits_balance(user.id), "enforced": billing.get_settings().billing_enforced,
             "payments_open": billing.configured()}
 
 
@@ -597,6 +600,20 @@ def billing_checkout(body: CheckoutIn, user: User = Depends(current_user)):
     ensure_user(user)
     try:
         return {"url": billing.checkout(user, body.plan, body.interval, body.member_code)}
+    except billing.BillingError as e:
+        raise err(e.status, e.code, e.message)
+
+
+class CreditsIn(BaseModel):
+    pack: str = Field(pattern="^(single|ep|album)$")
+
+
+@app.post("/v1/billing/credits/checkout", dependencies=[Depends(limit_user("checkout", 10))])
+def billing_credits_checkout(body: CreditsIn, user: User = Depends(current_user)):
+    """Masters without a subscription: Stripe Checkout for a pack of master credits."""
+    ensure_user(user)
+    try:
+        return {"url": billing.credits_checkout(user, body.pack)}
     except billing.BillingError as e:
         raise err(e.status, e.code, e.message)
 

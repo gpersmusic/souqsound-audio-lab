@@ -249,3 +249,46 @@ def test_no_trial_for_an_earlier_subscriber(client_as, make_user, stripe):
     c = client_as(user)
     assert c.post("/v1/billing/checkout", json={"plan": "professional", "interval": "year"}).status_code == 200
     assert "subscription_data[trial_period_days]" not in stripe.calls[-1][2]
+
+
+def test_master_credits_without_a_subscription(client_as, make_user, stripe):
+    user = make_user()
+    c = client_as(user)
+    packs = {p["id"]: p for p in c.get("/v1/billing/plans").json()["credit_packs"]}
+    assert [(packs[k]["credits"], packs[k]["price_cents"]) for k in ("single", "ep", "album")] == [(1, 500), (5, 1500), (12, 2500)]
+    assert c.post("/v1/billing/credits/checkout", json={"pack": "box"}).status_code == 422
+    r = c.post("/v1/billing/credits/checkout", json={"pack": "ep"})
+    assert r.status_code == 200
+    data = stripe.calls[-1][2]
+    assert data["mode"] == "payment" and data["line_items[0][price_data][unit_amount]"] == "1500"
+    assert data["metadata[kind]"] == "credit_purchase" and data["success_url"].endswith("/settings?credits=success")
+    _, fid, _ = analysed_file(c, muddy_mix_bytes(3))
+    stripe.enforce()
+    body = dict(target_lufs=-14, ceiling_dbtp=-1)
+    assert c.post(f"/v1/audio-files/{fid}/master", json=body).status_code == 202  # Discovery's one free master
+    run_worker()
+    r = c.post(f"/v1/audio-files/{fid}/master", json=body)
+    assert r.status_code == 402 and r.json()["error"]["code"] == "limit_reached"
+    # an unpaid session adds nothing; the paid one adds 5 credits, once
+    sess = {"id": f"cs_cr_{RUN}", "mode": "payment", "payment_status": "unpaid", "amount_total": 1500,
+            "metadata": {"kind": "credit_purchase", "user_id": str(user.id), "pack": "ep"}}
+    assert send(c, sub_event(f"evt_cr0_{RUN}", "checkout.session.completed", sess)).status_code == 200
+    assert c.get("/v1/billing/me").json()["credits"] == 0
+    sess = {**sess, "payment_status": "paid"}
+    for i in range(2):
+        assert send(c, sub_event(f"evt_cr1_{RUN}_{i}", "checkout.session.async_payment_succeeded", sess)).status_code == 200
+    assert c.get("/v1/billing/me").json()["credits"] == 5
+    # a master beyond the plan spends a credit; it downloads and exports in every format
+    assert c.post(f"/v1/audio-files/{fid}/master", json=body).status_code == 202
+    run_worker()
+    assert c.get("/v1/billing/me").json()["credits"] == 4
+    paid = db.one("select * from audiolab.audio_files where parent_file_id=%s and role='master' "
+                  "order by created_at desc limit 1", (fid,))
+    assert c.get(f"/v1/audio-files/{paid['id']}/download").status_code == 200
+    assert c.post(f"/v1/audio-files/{paid['id']}/exports", json={"format": "wav24"}).status_code == 202
+    free = db.one("select * from audiolab.audio_files where parent_file_id=%s and role='master' "
+                  "order by created_at asc limit 1", (fid,))
+    assert c.get(f"/v1/audio-files/{free['id']}/download").status_code == 402  # the free master stays MP3-only
+    # a failed master gives its credit back
+    db.execute("update audiolab.processing_jobs set status='failed' where owner_id=%s and params->>'credit'='1'", (user.id,))
+    assert c.get("/v1/billing/me").json()["credits"] == 5
