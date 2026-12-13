@@ -44,6 +44,7 @@ void DoctorProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 
 void DoctorProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) {
     juce::ScopedNoDenormals noDenormals;
+    if (!licence.allowed()) return;
     const int n = buffer.getNumSamples();
     const int ch = juce::jmin(2, buffer.getNumChannels());
 

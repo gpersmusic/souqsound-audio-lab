@@ -5,6 +5,8 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include "SouqLicense.h"
+
 #include "souq/room_correction.h"
 
 // SouqSound Room. Loads the room correction measured in the Lab (the Equalizer APO
@@ -39,6 +41,7 @@ public:
     void setStateInformation(const void* data, int sizeInBytes) override;
 
     juce::AudioProcessorValueTreeState params;
+    souqlic::Gate licence{"room"};  // without a licence for this plugin, audio passes through untouched
 
     // message thread
     bool loadProfile(const juce::String& text, const juce::String& name);

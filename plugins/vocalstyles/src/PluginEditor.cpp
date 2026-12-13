@@ -48,6 +48,7 @@ VocalEditor::VocalEditor(VocalProcessor& p) : AudioProcessorEditor(&p), proc_(p)
     const char* labels[] = {"Justesse", "Doublages", "Delay", "Espace", "Chaleur", "De-esser", "Mix", "Sortie"};
     const char* ids[] = {"tune", "doubles", "delay", "space", "warmth", "deess", "mix", "output"};
     for (size_t i = 0; i < knobs_.size(); ++i) knobs_[i].setup(*this, p.params, labels[i], ids[i]);
+    addChildComponent(gate_);
     setSize(940, 580);
     startTimerHz(20);
 }
@@ -111,6 +112,8 @@ void VocalEditor::paint(juce::Graphics& g) {
 }
 
 void VocalEditor::resized() {
+    gate_.setBounds(getLocalBounds());
+    gate_.toFront(false);
     auto row = juce::Rectangle<int>(20, 76, 900, 40);
     const int w = (row.getWidth() - 6 * 8) / 7;
     for (auto* b : styles_) {

@@ -6,6 +6,8 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include "SouqLicense.h"
+
 #include "souq/vocal.h"
 
 // SouqSound Vocal Styles. A whole vocal chain on the vocal track: pitch correction
@@ -40,6 +42,7 @@ public:
     void setStateInformation(const void* data, int sizeInBytes) override;
 
     juce::AudioProcessorValueTreeState params;
+    souqlic::Gate licence{"vocal_styles"};  // without a licence for this plugin, audio passes through untouched
     void applyStyle(int index);  // message thread: moves the big knobs to the style's values
 
     std::atomic<float> detectedHz{0.0f}, targetMidi{0.0f}, cents{0.0f}, bpm{120.0f};

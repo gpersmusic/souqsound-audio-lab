@@ -29,11 +29,15 @@ export async function middleware(request: NextRequest) {
   if (!user && !isPublic) {
     const url = request.nextUrl.clone()
     url.pathname = '/login'
+    // come back here after signing in (e.g. the plugin activation page and its code)
+    url.search = path === '/activate' ? `?next=${encodeURIComponent(path + request.nextUrl.search)}` : ''
     return NextResponse.redirect(url)
   }
   if (user && path === '/login') {
     const url = request.nextUrl.clone()
-    url.pathname = '/dashboard'
+    const next = request.nextUrl.searchParams.get('next') ?? ''
+    url.pathname = next.startsWith('/activate') ? '/activate' : '/dashboard'
+    url.search = next.startsWith('/activate') ? next.slice('/activate'.length) : ''
     return NextResponse.redirect(url)
   }
   return response

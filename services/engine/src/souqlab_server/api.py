@@ -28,7 +28,7 @@ from souqlab_dsp import room as room_dsp
 from souqlab_dsp.reference import compare as compare_reference
 from souqlab_dsp.process import ChainError, chain_hash, module_catalog, normalize_chain
 
-from . import billing, db, plugins
+from . import billing, db, plugin_license, plugins
 from .auth import User, current_user
 from .config import get_settings
 from .jobs import enqueue
@@ -626,6 +626,84 @@ def plugins_checkout(body: PluginCheckoutIn, user: User = Depends(current_user))
         return {"url": plugins.checkout(user, body.product, body.member_code)}
     except billing.BillingError as e:
         raise err(e.status, e.code, e.message)
+
+
+# --------------------------------------------------------- plugin sign-in and licences
+PLUGIN_ID = "^(master|mix_doctor|room|vocal_styles)$"
+
+
+class PluginAuthStartIn(BaseModel):
+    machine_id: str = Field(min_length=16, max_length=128, pattern="^[A-Za-z0-9_-]+$")
+    machine_name: str = Field(min_length=1, max_length=120)
+    plugin: str = Field(pattern=PLUGIN_ID)
+
+
+class PluginAuthPollIn(BaseModel):
+    device_code: str = Field(min_length=16, max_length=128)
+
+
+class PluginAuthApproveIn(BaseModel):
+    user_code: str = Field(min_length=8, max_length=16)
+
+
+class PluginLicenseIn(BaseModel):
+    license: str = Field(min_length=16, max_length=8192)
+
+
+def _licensing(fn, *args):
+    try:
+        return fn(*args)
+    except plugin_license.LicenseError as e:
+        raise err(e.status, e.code, e.message, e.details)
+
+
+@app.post("/v1/plugin-auth/start")
+def plugin_auth_start(body: PluginAuthStartIn):
+    """Called by a plugin: a code to approve on the site."""
+    return _licensing(plugin_license.start, body.machine_id, body.machine_name, body.plugin, get_settings().app_url)
+
+
+@app.post("/v1/plugin-auth/poll")
+def plugin_auth_poll(body: PluginAuthPollIn):
+    """Called by a plugin until the user has approved its code: then returns the licence once."""
+    return _licensing(plugin_license.poll, body.device_code)
+
+
+@app.post("/v1/plugin-auth/refresh")
+def plugin_auth_refresh(body: PluginLicenseIn):
+    """Called by a plugin with its licence: a fresh one, unless the computer was removed."""
+    return _licensing(plugin_license.refresh, body.license)
+
+
+@app.get("/v1/plugin-auth/public-key")
+def plugin_auth_public_key():
+    """The modulus the plugins are built with (plugins/common/license_public_key.txt)."""
+    k = _licensing(plugin_license.key)
+    return {"n": k["n"], "e": k["e"]}
+
+
+@app.get("/v1/plugin-auth/codes/{user_code}")
+def plugin_auth_code(user_code: str, user: User = Depends(current_user)):
+    ensure_user(user)
+    return _licensing(plugin_license.describe, user.id, user_code)
+
+
+@app.post("/v1/plugin-auth/approve")
+def plugin_auth_approve(body: PluginAuthApproveIn, user: User = Depends(current_user)):
+    ensure_user(user)
+    return _licensing(plugin_license.approve, user.id, body.user_code)
+
+
+@app.get("/v1/plugin-auth/machines")
+def plugin_machines(user: User = Depends(current_user)):
+    ensure_user(user)
+    return {"machines": plugin_license.machines(user.id), "max_activations": plugins.MAX_ACTIVATIONS}
+
+
+@app.delete("/v1/plugin-auth/machines/{activation_id}")
+def plugin_machine_remove(activation_id: uuid.UUID, user: User = Depends(current_user)):
+    plugin_license.remove_machine(user.id, activation_id)
+    return {"machines": plugin_license.machines(user.id), "max_activations": plugins.MAX_ACTIVATIONS}
 
 
 # --------------------------------------------------------- room calibration

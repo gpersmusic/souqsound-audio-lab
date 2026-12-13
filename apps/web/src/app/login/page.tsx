@@ -30,7 +30,9 @@ export default function LoginPage() {
     if (mode === 'signup' && !res.data.session) {
       return setMessage({ kind: 'info', text: t('Check your email to confirm your account, then sign in.') })
     }
-    router.push('/dashboard')
+    // only our own activation page is accepted as a return address
+    const next = new URLSearchParams(window.location.search).get('next') ?? ''
+    router.push(/^\/activate(\?code=[A-Za-z0-9-]{0,16})?$/.test(next) ? next : '/dashboard')
     router.refresh()
   }
 

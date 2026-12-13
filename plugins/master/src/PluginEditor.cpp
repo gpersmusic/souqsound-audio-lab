@@ -54,8 +54,23 @@ MasterEditor::MasterEditor(MasterProcessor& p) : AudioProcessorEditor(&p), proc_
     addAndMakeVisible(resetMeters_);
     resetMeters_.onClick = [this] { proc_.resetRequested = true; };
 
+    addChildComponent(gate_);
+    gate_.onLevelChange = [this] { applyEdition(); };
+    applyEdition();
     setSize(900, 600);
     startTimerHz(15);
+}
+
+// Master SE: the profiles and knobs outside the edition are greyed out
+void MasterEditor::applyEdition() {
+    const bool se = proc_.isSE();
+    for (int i = 0; i < profile_.getNumItems(); ++i)
+        profile_.setItemEnabled(i + 1, !se || MasterProcessor::seProfile(i));
+    for (int k : {1, 2}) {
+        knobs_[static_cast<size_t>(k)].slider.setEnabled(!se);
+        knobs_[static_cast<size_t>(k)].slider.setAlpha(se ? 0.4f : 1.0f);
+    }
+    repaint();
 }
 
 MasterEditor::~MasterEditor() {
@@ -76,7 +91,7 @@ void MasterEditor::timerCallback() {
 
 void MasterEditor::paint(juce::Graphics& g) {
     paintBackdrop(g, getLocalBounds(), T);
-    drawHeader(g, tr("Mastering"), "SouqSound Master", T);
+    drawHeader(g, tr("Mastering"), proc_.isSE() ? "SouqSound Master SE" : "SouqSound Master", T);
 
     // the card's dial: the integrated loudness of the output against the profile's target
     fillPanel(g, kDial);
@@ -135,6 +150,8 @@ void MasterEditor::paint(juce::Graphics& g) {
 }
 
 void MasterEditor::resized() {
+    gate_.setBounds(getLocalBounds());
+    gate_.toFront(false);
     auto top = juce::Rectangle<int>(24, 22, 852, 36);
     learn_.setBounds(top.removeFromRight(190));
     top.removeFromRight(10);

@@ -57,6 +57,7 @@ void RoomProcessor::rebuild() {
 
 void RoomProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) {
     juce::ScopedNoDenormals noDenormals;
+    if (!licence.allowed()) return;
     const bool offline = isNonRealtime() && params.getRawParameterValue("offline")->load() > 0.5f;
     offlineBypassed = offline;
     if (offline || params.getRawParameterValue("bypass")->load() > 0.5f) return;

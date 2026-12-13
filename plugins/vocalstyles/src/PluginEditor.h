@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "PluginProcessor.h"
+#include "SouqLicenseUI.h"
 #include "SouqLook.h"
 
 class VocalEditor : public juce::AudioProcessorEditor, private juce::Timer {
@@ -25,4 +26,5 @@ private:
     std::array<souqui::Knob, 8> knobs_;
     float hz_ = 0, target_ = 0, cents_ = 0;
     int style_ = -1;
+    souqui::LicenceGate gate_{proc_.licence.manager(), "vocal_styles", "SouqSound Vocal Styles", souqui::kVocalTheme};
 };

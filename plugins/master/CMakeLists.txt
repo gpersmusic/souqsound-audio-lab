@@ -12,7 +12,7 @@ juce_add_plugin(SouqSoundMaster
     AU_MAIN_TYPE kAudioUnitType_Effect
     COPY_PLUGIN_AFTER_BUILD FALSE)
 
-target_include_directories(SouqSoundMaster PRIVATE ../common)
+target_include_directories(SouqSoundMaster PRIVATE ../common ${CMAKE_BINARY_DIR}/generated)
 
 target_sources(SouqSoundMaster PRIVATE
     src/PluginProcessor.cpp
@@ -28,6 +28,7 @@ target_link_libraries(SouqSoundMaster
     PRIVATE
         souq_dsp
         juce::juce_audio_utils
+        juce::juce_cryptography
         juce::juce_dsp
     PUBLIC
         juce::juce_recommended_config_flags

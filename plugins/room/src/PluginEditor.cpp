@@ -26,6 +26,7 @@ RoomEditor::RoomEditor(RoomProcessor& p) : AudioProcessorEditor(&p), proc_(p) {
     status_.setColour(juce::Label::textColourId, kMuted);
     status_.setFont(juce::FontOptions(13.0f));
     addAndMakeVisible(status_);
+    addChildComponent(gate_);
     setSize(860, 520);
     timerCallback();
     startTimerHz(4);
@@ -125,6 +126,8 @@ void RoomEditor::paint(juce::Graphics& g) {
 }
 
 void RoomEditor::resized() {
+    gate_.setBounds(getLocalBounds());
+    gate_.toFront(false);
     auto top = juce::Rectangle<int>(20, 24, 820, 36);
     load_.setBounds(top.removeFromRight(210));
     top.removeFromRight(10);

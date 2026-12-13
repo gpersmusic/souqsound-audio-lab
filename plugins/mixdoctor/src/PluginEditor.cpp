@@ -72,6 +72,7 @@ DoctorEditor::DoctorEditor(DoctorProcessor& p) : AudioProcessorEditor(&p), proc_
     status_.setColour(juce::Label::textColourId, kMuted);
     status_.setFont(juce::FontOptions(13.0f));
     addAndMakeVisible(status_);
+    addChildComponent(gate_);
     setSize(940, 600);
     timerCallback();
     startTimerHz(10);
@@ -241,6 +242,8 @@ void DoctorEditor::paintFindings(juce::Graphics& g, juce::Rectangle<int> area) {
 }
 
 void DoctorEditor::resized() {
+    gate_.setBounds(getLocalBounds());
+    gate_.toFront(false);
     auto top = juce::Rectangle<int>(20, 24, 900, 36);
     analyse_.setBounds(top.removeFromRight(170));
     top.removeFromRight(16);

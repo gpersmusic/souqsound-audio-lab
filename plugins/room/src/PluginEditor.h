@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "PluginProcessor.h"
+#include "SouqLicenseUI.h"
 #include "SouqLook.h"
 
 class RoomEditor : public juce::AudioProcessorEditor, private juce::Timer {
@@ -27,4 +28,5 @@ private:
     std::unique_ptr<juce::FileChooser> chooser_;
     souq::RoomProfile shown_;
     bool offlineShown_ = false;
+    souqui::LicenceGate gate_{proc_.licence.manager(), "room", "SouqSound Room", souqui::kRoomTheme};
 };
