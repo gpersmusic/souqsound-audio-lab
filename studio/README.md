@@ -1,6 +1,6 @@
 # SouqSound Studio
 
-A free desktop DAW where artists record, use the SouqSound plugins as one unit, and
+A desktop DAW, included from the Artist plan, where artists record, use the SouqSound plugins as one unit, and
 (phase 3) publish their song straight to the stores with their SouqSound subscription.
 
 ## What is in the MVP
