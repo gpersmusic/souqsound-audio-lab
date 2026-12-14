@@ -79,7 +79,8 @@ jobs:
 
   publish:
     # Each build of main replaces the files of the "studio" release, which the Downloads page
-    # links to: the app is free, so the installers are public (not signed yet).
+    # links to (shown to Artist and above). The files themselves are public (decision: hide the
+    # links only); the plugins inside still need a licence. Not signed yet.
     name: Publish the installers
     needs: build
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
@@ -96,7 +97,7 @@ jobs:
           V="$(sed -nE 's/^project\(SouqSoundStudio VERSION ([0-9.]+).*/\1/p' studio/CMakeLists.txt).${{ github.run_number }}"
           echo "$V" > pkg/VERSION.txt
           (cd pkg && sha256sum SouqSound-Studio-* > SHA256SUMS)
-          NOTES="SouqSound Studio $V, free. Installers not signed yet. Download from the Downloads page of the site."
+          NOTES="SouqSound Studio $V, included from the Artist plan. Installers not signed yet. Download from the Downloads page of the site."
           if gh release view studio > /dev/null 2>&1; then
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/studio" -f sha="$GITHUB_SHA" -F force=true > /dev/null
             gh release upload studio pkg/* --clobber
