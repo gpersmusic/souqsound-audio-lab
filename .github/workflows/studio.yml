@@ -42,7 +42,10 @@ jobs:
       # The app itself: release build, licences checked (unsigned for now).
       - name: Configure (app)
         shell: bash
-        run: cmake -S studio -B studio/build -DCMAKE_BUILD_TYPE=Release -DSOUQ_STUDIO_TESTS=OFF "${{ matrix.extra }}"
+        # static C++ runtime on Windows: the app runs without the Visual C++ redistributable
+        run: >-
+          cmake -S studio -B studio/build -DCMAKE_BUILD_TYPE=Release -DSOUQ_STUDIO_TESTS=OFF
+          -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded "${{ matrix.extra }}"
       - name: Build app
         shell: bash
         run: cmake --build studio/build --config Release --parallel 4 --target SouqSoundStudio
@@ -51,3 +54,53 @@ jobs:
           name: SouqSoundStudio-${{ runner.os }}
           path: studio/build/SouqSoundStudio_artefacts/
           retention-days: 14
+      - name: Installer
+        if: runner.os != 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          V="$(sed -nE 's/^project\(SouqSoundStudio VERSION ([0-9.]+).*/\1/p' studio/CMakeLists.txt).${{ github.run_number }}"
+          ART=studio/build/SouqSoundStudio_artefacts/Release
+          mkdir -p pkg
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            studio/packaging/macos/build-dmg.sh "$ART/SouqSound Studio.app" "$V" pkg
+          else
+            ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+            [ -x "$ISCC" ] || { choco install innosetup -y --no-progress > /dev/null; }
+            "$ISCC" //Q "//DAppVersion=$V" "//DApp=$(cygpath -w "$PWD/$ART/SouqSound Studio.exe")" "//DOut=$(cygpath -w "$PWD/pkg")" \
+              studio/packaging/windows/SouqSoundStudio.iss
+          fi
+          ls -la pkg
+      - if: runner.os != 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-installer-${{ runner.os }}
+          path: pkg
+
+  publish:
+    # Each build of main replaces the files of the "studio" release, which the Downloads page
+    # links to: the app is free, so the installers are public (not signed yet).
+    name: Publish the installers
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: studio-installer-*, merge-multiple: true, path: pkg }
+      - name: Update the release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          set -euo pipefail
+          V="$(sed -nE 's/^project\(SouqSoundStudio VERSION ([0-9.]+).*/\1/p' studio/CMakeLists.txt).${{ github.run_number }}"
+          echo "$V" > pkg/VERSION.txt
+          (cd pkg && sha256sum SouqSound-Studio-* > SHA256SUMS)
+          NOTES="SouqSound Studio $V, free. Installers not signed yet. Download from the Downloads page of the site."
+          if gh release view studio > /dev/null 2>&1; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/studio" -f sha="$GITHUB_SHA" -F force=true > /dev/null
+            gh release upload studio pkg/* --clobber
+            gh release edit studio --title "SouqSound Studio $V" --notes "$NOTES"
+          else
+            gh release create studio pkg/* --target "$GITHUB_SHA" --prerelease --title "SouqSound Studio $V" --notes "$NOTES"
+          fi
