@@ -11,7 +11,7 @@ import {
   clearPendingPlugin, myMachines, myPlugins, PLUGIN_IDS, PLUGIN_INFO, publicPlugins, readPendingPlugin, startPluginCheckout,
   type Access, type Catalog, type Machines, type MyPlugins, type Product,
 } from '@/lib/plugins'
-import { STUDIO_DOWNLOAD } from '@/lib/studio-app'
+import { STUDIO_DOWNLOAD, STUDIO_PLANS } from '@/lib/studio-app'
 import { cn } from '@/lib/utils'
 import { MachineList } from '@/components/plugins/machine-list'
 import { ToolHero } from '@/components/studio/tool-hero'
@@ -61,6 +61,8 @@ export default function PluginsPage() {
   const ownsAll = me ? me.plan === 'owner' || PLUGIN_IDS.every((id) => me.access[id] === 'lifetime') : false
   const price = (cents: number, sq: number) => euros(souqsound ? sq : cents, locale)
   const installers = me?.downloads.installers
+  // SouqSound Studio, the DAW, comes with Artist and above
+  const hasStudio = !!me && STUDIO_PLANS.has(me.plan)
 
   return (
     <div className="flex max-w-4xl flex-col gap-5">
@@ -69,29 +71,6 @@ export default function PluginsPage() {
       </ToolHero>
       {flash && <p role="status" className="text-sm text-brand">{flash}</p>}
       {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
-
-      <Card>
-        <CardHeader title="SouqSound Studio" hint={t('Free')} />
-        <p className="text-sm text-fg-muted">{t('Our free DAW: record your voice and your instruments, with the SouqSound plugins built in. Sign in once in a plugin to use the ones in your plan.')}</p>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          {(['windows', 'macos'] as const).map((os) => (
-            <div key={os} className="rounded-xl border border-ink-600 p-4">
-              <div className="font-semibold">{os === 'windows' ? 'Windows' : 'macOS'}</div>
-              <div dir="ltr" className="text-xs text-fg-faint">{OS_LABEL[os]}</div>
-              <a href={STUDIO_DOWNLOAD[os]} className="mt-3 inline-flex min-h-[40px] items-center rounded-lg bg-brand px-4 text-sm font-semibold text-ink hover:bg-[#6BE8B1]">
-                {t('Download SouqSound Studio')}
-              </a>
-            </div>
-          ))}
-        </div>
-        <details className="mt-4 text-sm">
-          <summary className="cursor-pointer text-fg-muted hover:text-fg">{t('How to install')}</summary>
-          <ol className="mt-2 list-decimal space-y-1 ps-5 text-fg-muted">
-            <li>{t('Windows: run the installer. It is not signed yet: click More info, then Run anyway.')}</li>
-            <li>{t('macOS: open the .dmg and drag SouqSound Studio into Applications. It is not signed yet: the first time, open System Settings, Privacy & Security, then click Open Anyway.')}</li>
-          </ol>
-        </details>
-      </Card>
 
       <Card>
         <CardHeader title={t('Your plugins')} hint={me ? t(PLAN_NAME[me.plan] ?? me.plan) : undefined} />
@@ -170,6 +149,16 @@ export default function PluginsPage() {
                     <p className="mt-3 text-sm text-fg-muted">{!it.available ? t('Coming soon: the first public version is being tested.')
                       : t('Available with a licence or a Professional or Partner plan.')}</p>
                   )}
+                  <div className="mt-4 border-t border-ink-700 pt-3">
+                    <div className="text-sm font-semibold">{t('SouqSound Studio (DAW)')}</div>
+                    {hasStudio ? (
+                      <a href={STUDIO_DOWNLOAD[os]} className="mt-2 inline-flex min-h-[40px] items-center rounded-lg border border-brand px-4 text-sm font-semibold text-brand hover:bg-brand/10">
+                        {t('Download SouqSound Studio')}
+                      </a>
+                    ) : (
+                      <p className="mt-1 text-sm text-fg-muted">{t('Included from the Artist plan.')} <Link href="/#offres" className="text-brand hover:underline">{t('See the plans')}</Link></p>
+                    )}
+                  </div>
                 </div>
               )
             })}
@@ -182,6 +171,7 @@ export default function PluginsPage() {
             <li>{t('Open your DAW and rescan plugins if they do not appear.')}</li>
             <li>{t('The installers are not signed yet. Windows: click More info, then Run anyway. macOS: right-click the .pkg, then Open.')}</li>
             <li>{t('Open a plugin and click “Se connecter”: a page of this site opens to confirm. One sign-in covers all the plugins on the computer.')}</li>
+            {hasStudio && <li>{t('SouqSound Studio: on Windows, run the installer. On macOS, open the .dmg and drag SouqSound Studio into Applications; the first time, open System Settings, Privacy & Security, then click Open Anyway.')}</li>}
           </ol>
         </details>
       </Card>
