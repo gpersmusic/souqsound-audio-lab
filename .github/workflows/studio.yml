@@ -1,0 +1,53 @@
+name: Studio
+on:
+  push:
+    paths: ['studio/**', 'plugins/**', '.github/workflows/studio.yml']
+  pull_request:
+    paths: ['studio/**', 'plugins/**', '.github/workflows/studio.yml']
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: SouqSound Studio ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS (universal), os: macos-latest, extra: '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' }
+          - { name: Windows, os: windows-2022, extra: '' }
+          - { name: Linux, os: ubuntu-24.04, extra: '' }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: >-
+          sudo apt-get update && sudo apt-get install -y ninja-build xvfb libasound2-dev libx11-dev libxrandr-dev
+          libxinerama-dev libxcursor-dev libxext-dev libxi-dev libxcomposite-dev libfreetype-dev
+          libfontconfig1-dev libgl-dev
+
+      # Tests: development build (plugins sound without a SouqSound account), headless audio device.
+      - name: Configure (tests)
+        shell: bash
+        run: cmake -S studio -B studio/build-tests -DCMAKE_BUILD_TYPE=Release -DSOUQ_CHECK_LICENCES=OFF "${{ matrix.extra }}"
+      - name: Build tests
+        shell: bash
+        run: cmake --build studio/build-tests --config Release --parallel 4 --target souq_studio_tests
+      - name: Run tests
+        shell: bash
+        run: |
+          EXE="$(find studio/build-tests -type f \( -name souq_studio_tests -o -name souq_studio_tests.exe \) | head -1)"
+          if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a "$EXE"; else "$EXE"; fi
+
+      # The app itself: release build, licences checked (unsigned for now).
+      - name: Configure (app)
+        shell: bash
+        run: cmake -S studio -B studio/build -DCMAKE_BUILD_TYPE=Release -DSOUQ_STUDIO_TESTS=OFF "${{ matrix.extra }}"
+      - name: Build app
+        shell: bash
+        run: cmake --build studio/build --config Release --parallel 4 --target SouqSoundStudio
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SouqSoundStudio-${{ runner.os }}
+          path: studio/build/SouqSoundStudio_artefacts/
+          retention-days: 14
