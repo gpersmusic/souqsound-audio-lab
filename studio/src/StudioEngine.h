@@ -78,12 +78,14 @@ public:
 
 private:
     void attachSong(std::unique_ptr<te::Edit> edit);
+    std::unique_ptr<te::Edit> makeEdit(const juce::ValueTree& state, te::ProjectItemID id, const juce::File& file);
     void prepareInputs();
     te::InputDeviceInstance* firstAudioInput() const;
     juce::Array<te::InputDeviceInstance*> midiInputs() const;
 
     std::unique_ptr<te::Engine> engine_;
     std::unique_ptr<te::Edit> edit_;
+    std::shared_ptr<juce::File> songFile_ = std::make_shared<juce::File>();
     te::EditItemID midiFocus_;
 
     // MIDI keyboards appear a moment after start-up, or when plugged in: enable them and

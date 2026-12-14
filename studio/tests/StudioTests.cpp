@@ -269,9 +269,6 @@ void songSavesAndReopensIdentically() {
     auto f = scratch().getChildFile("after.wav");
     studio.exportWav(f, error, nullptr, 32, kRate, 1.0);
     const auto after = readWav(f);
-    std::printf("        DEBUG lengths %d %d first diff idx:", before.getNumSamples(), after.getNumSamples());
-    for (int i = 0; i < juce::jmin(before.getNumSamples(), after.getNumSamples()); ++i)
-        if (std::abs(before.getSample(0, i) - after.getSample(0, i)) > 1e-4f) { std::printf(" %d (%f vs %f)\n", i, before.getSample(0,i), after.getSample(0,i)); break; }
     float diff = before.getNumSamples() == after.getNumSamples() ? 0.0f : 1.0f;
     for (int ch = 0; ch < 2 && diff < 1.0f; ++ch)
         for (int i = 0; i < before.getNumSamples(); ++i) diff = juce::jmax(diff, std::abs(before.getSample(ch, i) - after.getSample(ch, i)));
@@ -317,10 +314,6 @@ void recordingMakesClips() {
         check(pos.getLength().inSeconds() > 1.5, "about as long as the recording (" + juce::String(pos.getLength().inSeconds(), 3) + " s)");
     }
     bool hasNote = false;
-    for (auto* c : keys->getClips())
-        if (auto* mc = dynamic_cast<te::MidiClip*>(c))
-            std::printf("        DEBUG midi clip %f notes %d events %d\n", mc->getPosition().getStart().inSeconds(), mc->getSequence().getNotes().size(), mc->getSequence().getControllerEvents().size());
-    std::printf("        DEBUG keys clips %d\n", keys->getClips().size());
     for (auto* c : keys->getClips())
         if (auto* mc = dynamic_cast<te::MidiClip*>(c)) hasNote = hasNote || mc->getSequence().getNotes().size() == 1;
     check(hasNote, "one MIDI take with the note");

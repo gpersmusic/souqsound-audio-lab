@@ -61,17 +61,28 @@ juce::File StudioEngine::songFile() const {
 juce::String StudioEngine::songName() const { return songFile().getFileNameWithoutExtension(); }
 
 // ------------------------------------------------------------------ song files
+std::unique_ptr<te::Edit> StudioEngine::makeEdit(const juce::ValueTree& state, te::ProjectItemID id, const juce::File& file) {
+    *songFile_ = file;
+    // Tracktion writes media paths relative to the edit file itself (getRelativePathFrom on
+    // the file) and, without a project, has no folder to read them back from: resolve them
+    // from the song file, the exact inverse, so a song opens from wherever it is moved.
+    auto current = songFile_;
+    te::Edit::Options o{*engine_, state, id};
+    o.role = te::Edit::forEditing;
+    o.numUndoLevelsToStore = te::Edit::getDefaultNumUndoLevels();
+    o.editFileRetriever = [current] { return *current; };
+    o.filePathResolver = [current](const juce::String& path) -> juce::File {
+        if (juce::File::isAbsolutePath(path)) return juce::File(path);
+        return *current == juce::File() ? juce::File() : current->getChildFile(path);
+    };
+    o.numAudioTracks = 0;
+    o.defaultMasterVolumedB = 0.0f;
+    return te::Edit::createEdit(std::move(o));
+}
+
 void StudioEngine::attachSong(std::unique_ptr<te::Edit> edit) {
     if (edit_ != nullptr) edit_->getTransport().stop(false, true);
     edit_ = std::move(edit);
-    // Tracktion stores media paths relative to the edit file itself (File::getRelativePathFrom
-    // on the file); without a project it then resolves them from the working directory.
-    // Resolve them from the song file, the exact inverse, so songs open from anywhere.
-    edit_->filePathResolver = [e = edit_.get()](const juce::String& path) -> juce::File {
-        if (juce::File::isAbsolutePath(path)) return juce::File(path);
-        const auto songFile = e->editFileRetriever ? e->editFileRetriever() : juce::File();
-        return songFile == juce::File() ? juce::File() : songFile.getChildFile(path);
-    };
     edit_->playInStopEnabled = true;
     edit_->clickTrackEnabled = true;
     prepareInputs();
@@ -80,9 +91,12 @@ void StudioEngine::attachSong(std::unique_ptr<te::Edit> edit) {
 
 void StudioEngine::newEmptySong(const juce::File& file) {
     file.getParentDirectory().createDirectory();
-    auto edit = te::createEmptyEdit(*engine_, file);
+    if (edit_ != nullptr) edit_->getTransport().stop(false, true);
+    edit_.reset();
+    const auto id = te::ProjectItemID::createNewID(te::ProjectID{});
+    auto edit = makeEdit(te::loadEditFromFile(*engine_, juce::File(), id), id, file);
     edit->tempoSequence.getTempo(0)->setBpm(90.0);
-    for (auto* t : te::getAudioTracks(*edit)) edit->deleteTrack(t);  // it comes with some
+    for (auto* t : te::getAudioTracks(*edit)) edit->deleteTrack(t);
     attachSong(std::move(edit));
 }
 
@@ -98,7 +112,16 @@ bool StudioEngine::openSong(const juce::File& file, juce::String& error) {
         error = "Fichier introuvable : " + file.getFullPathName();
         return false;
     }
-    auto edit = te::loadEditFromFile(*engine_, file);
+    auto state = te::loadEditFromFile(*engine_, file, te::ProjectItemID{});
+    if (!state.isValid()) {
+        error = file.getFileName() + " n'est pas une chanson SouqSound Studio.";
+        return false;
+    }
+    if (edit_ != nullptr) edit_->getTransport().stop(false, true);
+    edit_.reset();
+    auto id = te::ProjectItemID::fromProperty(state, te::IDs::projectID);
+    if (!id.isValid()) id = te::ProjectItemID::createNewID(te::ProjectID{});
+    auto edit = makeEdit(state, id, file);
     if (edit == nullptr) {
         error = "Impossible d'ouvrir " + file.getFileName();
         return false;
@@ -117,7 +140,7 @@ bool StudioEngine::save() {
 bool StudioEngine::saveAs(const juce::File& file) {
     if (edit_ == nullptr) return false;
     file.getParentDirectory().createDirectory();
-    edit_->editFileRetriever = [file] { return file; };
+    *songFile_ = file;  // the edit reads its file through songFile_
     return save();
 }
 
@@ -233,15 +256,12 @@ te::InputDeviceInstance* StudioEngine::firstAudioInput() const {
 }
 
 juce::Array<te::InputDeviceInstance*> StudioEngine::midiInputs() const {
-    // Tracktion's "All MIDI Ins" merges every keyboard: use it alone when it is there, so
-    // that no note arrives twice
+    // every keyboard, but not Tracktion's "All MIDI Ins", which merges them (a note would
+    // arrive twice)
     juce::Array<te::InputDeviceInstance*> out;
     if (edit_ == nullptr) return out;
     for (auto* in : edit_->getAllInputDevices())
-        if (in->getInputDevice().isMidi()) {
-            if (in->getInputDevice().getDeviceID() == "all_midi_in") return {in};
-            out.add(in);
-        }
+        if (in->getInputDevice().isMidi() && in->getInputDevice().getDeviceID() != "all_midi_in") out.add(in);
     return out;
 }
 
@@ -338,7 +358,7 @@ bool StudioEngine::exportWav(const juce::File& file, juce::String& error, std::a
     std::atomic<float> localProgress{0.0f};
     auto task = te::render_utils::createRenderTask(p, "Export", progress != nullptr ? progress : &localProgress, nullptr);
     if (task == nullptr) {
-        error = "Rien à exporter : aucune piste ne produit de son.";
+        error = juce::String::fromUTF8("Rien à exporter : aucune piste ne produit de son.");
         return false;
     }
     while (task->runJob() == juce::ThreadPoolJob::jobNeedsRunningAgain) {}
@@ -348,7 +368,7 @@ bool StudioEngine::exportWav(const juce::File& file, juce::String& error, std::a
         return false;
     }
     if (!file.existsAsFile()) {
-        error = "L'export n'a pas écrit de fichier.";
+        error = juce::String::fromUTF8("L'export n'a pas écrit de fichier.");
         return false;
     }
     return true;
