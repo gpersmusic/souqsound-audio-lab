@@ -856,4 +856,9 @@ export const fr: Record<string, string> = {
   "Buy": "Acheter",
   "No subscription? Masters by the song: {single} for one song, {ep} for an EP ({ep_n} songs), {album} for an album ({album_n} songs).": "Pas envie de t’abonner ? Des masters à l’unité : {single} le titre, {ep} l’EP ({ep_n} titres), {album} l’album ({album_n} titres).",
   "Buy masters": "Acheter des masters",
+  "Free": "Gratuit",
+  "Our free DAW: record your voice and your instruments, with the SouqSound plugins built in. Sign in once in a plugin to use the ones in your plan.": "Notre DAW gratuite : enregistre ta voix et tes instruments, avec les plugins SouqSound déjà intégrés. Connecte-toi une fois dans un plugin pour utiliser ceux de ton offre.",
+  "Download SouqSound Studio": "Télécharger SouqSound Studio",
+  "Windows: run the installer. It is not signed yet: click More info, then Run anyway.": "Windows : lance l’installateur. Il n’est pas encore signé : clique sur Informations complémentaires, puis Exécuter quand même.",
+  "macOS: open the .dmg and drag SouqSound Studio into Applications. It is not signed yet: the first time, open System Settings, Privacy & Security, then click Open Anyway.": "macOS : ouvre le .dmg et glisse SouqSound Studio dans Applications. L’app n’est pas encore signée : la première fois, ouvre Réglages Système, Confidentialité et sécurité, puis clique sur Ouvrir quand même.",
 }

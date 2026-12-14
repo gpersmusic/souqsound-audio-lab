@@ -16,6 +16,9 @@ import { MachineList } from '@/components/plugins/machine-list'
 import { ToolHero } from '@/components/studio/tool-hero'
 
 const OS_LABEL = { windows: 'Windows 10 / 11', macos: 'macOS 11+ (Intel, Apple Silicon)' } as const
+// SouqSound Studio is free: each build of main replaces these files (Studio workflow)
+const STUDIO_RELEASE = 'https://github.com/gpersmusic/souqsound-audio-lab/releases/download/studio'
+const STUDIO_FILE = { windows: 'SouqSound-Studio-Windows.exe', macos: 'SouqSound-Studio-macOS.dmg' } as const
 
 export default function PluginsPage() {
   const { t, locale, date } = useI18n()
@@ -68,6 +71,29 @@ export default function PluginsPage() {
       </ToolHero>
       {flash && <p role="status" className="text-sm text-brand">{flash}</p>}
       {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+
+      <Card>
+        <CardHeader title="SouqSound Studio" hint={t('Free')} />
+        <p className="text-sm text-fg-muted">{t('Our free DAW: record your voice and your instruments, with the SouqSound plugins built in. Sign in once in a plugin to use the ones in your plan.')}</p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          {(['windows', 'macos'] as const).map((os) => (
+            <div key={os} className="rounded-xl border border-ink-600 p-4">
+              <div className="font-semibold">{os === 'windows' ? 'Windows' : 'macOS'}</div>
+              <div dir="ltr" className="text-xs text-fg-faint">{OS_LABEL[os]}</div>
+              <a href={`${STUDIO_RELEASE}/${STUDIO_FILE[os]}`} className="mt-3 inline-flex min-h-[40px] items-center rounded-lg bg-brand px-4 text-sm font-semibold text-ink hover:bg-[#6BE8B1]">
+                {t('Download SouqSound Studio')}
+              </a>
+            </div>
+          ))}
+        </div>
+        <details className="mt-4 text-sm">
+          <summary className="cursor-pointer text-fg-muted hover:text-fg">{t('How to install')}</summary>
+          <ol className="mt-2 list-decimal space-y-1 ps-5 text-fg-muted">
+            <li>{t('Windows: run the installer. It is not signed yet: click More info, then Run anyway.')}</li>
+            <li>{t('macOS: open the .dmg and drag SouqSound Studio into Applications. It is not signed yet: the first time, open System Settings, Privacy & Security, then click Open Anyway.')}</li>
+          </ol>
+        </details>
+      </Card>
 
       <Card>
         <CardHeader title={t('Your plugins')} hint={me ? t(PLAN_NAME[me.plan] ?? me.plan) : undefined} />
