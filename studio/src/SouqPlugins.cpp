@@ -1,5 +1,7 @@
 #include "SouqPlugins.h"
 
+#include <tracktion_engine/tracktion_engine.h>
+
 
 // Each plugin's createPluginFilter(), renamed by CMake (studio/CMakeLists.txt)
 juce::AudioProcessor* JUCE_CALLTYPE souqCreate_master();
@@ -148,6 +150,8 @@ public:
     const juce::String getName() const override { return info_.name; }
 
     void prepareToPlay(double sampleRate, int blockSize) override {
+        lastRate_ = sampleRate;
+        lastBlock_ = blockSize;
         inner_->setBusesLayout(getBusesLayout());
         inner_->setRateAndBufferSizeDetails(sampleRate, blockSize);
         inner_->prepareToPlay(sampleRate, blockSize);
@@ -188,6 +192,14 @@ public:
     void setStateInformation(const void* data, int size) override { inner_->setStateInformation(data, size); }
 
     juce::AudioProcessor& inner() { return *inner_; }
+    void clearState() {
+        const juce::ScopedLock sl(getCallbackLock());
+        inner_->reset();
+        if (lastRate_ > 0.0) {
+            inner_->releaseResources();
+            inner_->prepareToPlay(lastRate_, lastBlock_);
+        }
+    }
 
     static BusesProperties busesOf(const juce::AudioProcessor& p) {
         BusesProperties props;
@@ -206,6 +218,8 @@ private:
     }
 
     const SouqPluginInfo& info_;
+    double lastRate_ = 0.0;
+    int lastBlock_ = 512;
 };
 
 }  // namespace
@@ -217,16 +231,25 @@ std::unique_ptr<juce::AudioPluginInstance> createSouqInstance(const juce::Plugin
     return std::make_unique<SouqInstance>(*info, std::unique_ptr<juce::AudioProcessor>(info->create()));
 }
 
-PluginHost::PluginHost() { juce::addDefaultFormatsToManager(formats_); }
+void clearPluginState(juce::AudioPluginInstance& p) {
+    if (auto* souq = dynamic_cast<SouqInstance*>(&p)) souq->clearState();
+    else p.reset();
+}
 
-std::unique_ptr<juce::AudioPluginInstance> PluginHost::create(const juce::PluginDescription& desc, double sampleRate,
-                                                              int blockSize, juce::String& error) {
-    if (isSouqDescription(desc)) {
-        auto instance = createSouqInstance(desc);
-        if (instance == nullptr) error = "Plugin SouqSound inconnu : " + desc.fileOrIdentifier;
-        return instance;
-    }
-    return formats_.createPluginInstance(desc, sampleRate, blockSize, error);
+void registerSouqPlugins(tracktion::Engine& engine) {
+    auto& pm = engine.getPluginManager();
+    for (auto& info : souqPlugins()) pm.knownPluginList.addType(describe(info));
+
+    auto fallback = pm.createPluginInstance;
+    pm.createPluginInstance = [fallback](const juce::PluginDescription& d, double rate, int block, juce::String& error)
+        -> std::unique_ptr<juce::AudioPluginInstance> {
+        if (isSouqDescription(d)) {
+            auto instance = createSouqInstance(d);
+            if (instance == nullptr) error = "Plugin SouqSound inconnu : " + d.fileOrIdentifier;
+            return instance;
+        }
+        return fallback(d, rate, block, error);
+    };
 }
 
 }  // namespace souqstudio
