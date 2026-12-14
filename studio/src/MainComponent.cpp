@@ -267,7 +267,11 @@ MainComponent::MainComponent(StudioEngine& s, StudioUIBehaviour& ui) : studio(s)
     metronome_.setClickingTogglesState(true);
     metronome_.onClick = [this] { studio.edit().clickTrackEnabled = metronome_.getToggleState(); };
     tempo_.setSliderStyle(juce::Slider::LinearBar);
-    tempo_.setColour(juce::Slider::trackColourId, studioTheme().accent.withAlpha(0.25f));
+    // a draggable "96 BPM" box, like the position display (no half-filled bar)
+    tempo_.setColour(juce::Slider::trackColourId, juce::Colours::transparentBlack);
+    tempo_.setColour(juce::Slider::backgroundColourId, kPanelDark);
+    tempo_.setColour(juce::Slider::textBoxBackgroundColourId, kPanelDark);
+    tempo_.setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
     tempo_.setRange(40.0, 240.0, 1.0);
     tempo_.setTextValueSuffix(" BPM");
     tempo_.setTooltip("Tempo");

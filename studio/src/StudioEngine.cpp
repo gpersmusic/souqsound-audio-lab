@@ -228,7 +228,7 @@ te::WaveAudioClip::Ptr StudioEngine::importAudio(te::AudioTrack& track, const ju
 }
 
 te::MidiClip::Ptr StudioEngine::addMidiClip(te::AudioTrack& track, te::TimeRange range) {
-    return track.insertMIDIClip(range, nullptr);
+    return track.insertMIDIClip(track.getName(), range, nullptr);  // named after the track, not "New MIDI Clip"
 }
 
 // ------------------------------------------------------------------ inputs and transport

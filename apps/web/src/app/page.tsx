@@ -7,6 +7,7 @@ import { RollingLine } from '@/components/home/rolling-line'
 import { AnalysisReport } from '@/components/home/analysis-report'
 import { BeforeAfter } from '@/components/home/before-after'
 import { PluginsSection } from '@/components/home/plugins-section'
+import { StudioSection } from '@/components/home/studio-section'
 import { Logo, LogoMark } from '@/components/logo'
 import { Input } from '@/components/ui/input'
 import { ApiError } from '@/lib/api'
@@ -182,6 +183,7 @@ export default function Home() {
             <nav aria-label={t('Home')} className="flex items-center gap-1 text-sm sm:gap-5">
               <a href="#etapes" className="hidden text-fg-muted hover:text-fg md:inline">{t('How it works')}</a>
               <a href="#offres" className="hidden text-fg-muted hover:text-fg sm:inline">{t('Plans')}</a>
+              <a href="#daw" className="hidden text-fg-muted hover:text-fg md:inline">DAW</a>
               <Link href="/plugins" className="hidden text-fg-muted hover:text-fg md:inline">{t('Plugins')}</Link>
               <a href="#questions" className="hidden text-fg-muted hover:text-fg lg:inline">{t('Questions')}</a>
               <LanguageSwitcher compact />
@@ -380,6 +382,8 @@ export default function Home() {
           <p className="mt-5 text-center text-sm text-fg-muted">{t('Online payment opens soon. Create your free account now: you will move to a paid plan from your account.')}</p>
         )}
       </section>
+
+      <StudioSection />
 
       <PluginsSection souqsound={souqsound} signedIn={signedIn} />
 

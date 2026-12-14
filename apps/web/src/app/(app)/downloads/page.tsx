@@ -11,14 +11,12 @@ import {
   clearPendingPlugin, myMachines, myPlugins, PLUGIN_IDS, PLUGIN_INFO, publicPlugins, readPendingPlugin, startPluginCheckout,
   type Access, type Catalog, type Machines, type MyPlugins, type Product,
 } from '@/lib/plugins'
+import { STUDIO_DOWNLOAD } from '@/lib/studio-app'
 import { cn } from '@/lib/utils'
 import { MachineList } from '@/components/plugins/machine-list'
 import { ToolHero } from '@/components/studio/tool-hero'
 
 const OS_LABEL = { windows: 'Windows 10 / 11', macos: 'macOS 11+ (Intel, Apple Silicon)' } as const
-// SouqSound Studio is free: each build of main replaces these files (Studio workflow)
-const STUDIO_RELEASE = 'https://github.com/gpersmusic/souqsound-audio-lab/releases/download/studio'
-const STUDIO_FILE = { windows: 'SouqSound-Studio-Windows.exe', macos: 'SouqSound-Studio-macOS.dmg' } as const
 
 export default function PluginsPage() {
   const { t, locale, date } = useI18n()
@@ -80,7 +78,7 @@ export default function PluginsPage() {
             <div key={os} className="rounded-xl border border-ink-600 p-4">
               <div className="font-semibold">{os === 'windows' ? 'Windows' : 'macOS'}</div>
               <div dir="ltr" className="text-xs text-fg-faint">{OS_LABEL[os]}</div>
-              <a href={`${STUDIO_RELEASE}/${STUDIO_FILE[os]}`} className="mt-3 inline-flex min-h-[40px] items-center rounded-lg bg-brand px-4 text-sm font-semibold text-ink hover:bg-[#6BE8B1]">
+              <a href={STUDIO_DOWNLOAD[os]} className="mt-3 inline-flex min-h-[40px] items-center rounded-lg bg-brand px-4 text-sm font-semibold text-ink hover:bg-[#6BE8B1]">
                 {t('Download SouqSound Studio')}
               </a>
             </div>
